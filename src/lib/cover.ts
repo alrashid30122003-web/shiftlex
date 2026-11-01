@@ -1,0 +1,183 @@
+// Finding a cover for an open shift. Cover is always an OFFER, never an order; one offer at a time.
+// Candidates, in this order, each checked with the rules engine (R1–R8, R10–R11) before they are asked:
+//   1 the same-station partner on a rest day · 2 someone trained for the station on a rest day
+//   3 the same station in another branch (lending between companies: the other manager must approve; a GM's offer counts as approved)
+// After a decline or an expired offer, the next candidate IN THE BRANCH is asked automatically. Lending is never automatic.
+import type { Query } from './db';
+import { addDays, dayLabel } from './dates';
+import { checkWorker, type Violation, type WorkShift } from './rules/rules';
+
+// The system's own login (seed.sql): automatic steps are done and logged as "ShiftLex (automatic)".
+export const SYSTEM_USER = '00000000-0000-0000-0000-000000000001';
+export type Actor = { userId: string; role: 'manager' | 'gm' };
+
+export type Candidate = {
+  id: string; code: string; full_name: string; branch: string; branch_id: string;
+  tier: 1 | 2 | 3; tierLabel: string; hours: number; away: boolean; problems: Violation[]; asked: string | null;
+};
+
+type Person = { id: string; code: string; full_name: string; branch: string; branch_id: string; station_id: string | null; station_code: string | null; trained: string[] };
+
+export async function loadCover(q: Query, coverId: string) {
+  const [cover] = await q(
+    `select c.*, sh.station_id, sh.day, sh.start_time, sh.end_time, sh.rate, sh.worker_id as taken_by, st.code as station_code,
+            st.name as station, b.letter as branch, b.letter || '-' || st.code as zone, sick.worker_id as sick_worker
+     from covers c join shifts sh on sh.id = c.open_shift_id join stations st on st.id = sh.station_id
+     join branches b on b.id = c.branch_id left join shifts sick on sick.id = c.sick_shift_id where c.id = $1`, [coverId]);
+  return cover;
+}
+
+// Everyone who could take the shift, best first, with the result of the Labour Code check.
+export async function rankCandidates(q: Query, coverId: string): Promise<Candidate[]> {
+  const c = await loadCover(q, coverId);
+  const own = await q<Person>(`select id, code, full_name, branch, branch_id, station_id, station_code, trained from v_workers
+                       where branch_id = $1 and status = 'active'`, [c.branch_id]);
+  const others = await q<Person>('select * from other_branch_candidates($1)', [c.open_shift_id]);
+  const people = [
+    ...own.filter((w) => w.station_id === c.station_id).map((w) => ({ ...w, tier: 1 as const, tierLabel: 'pair partner, rest day' })),
+    ...own.filter((w) => w.station_id !== c.station_id && w.trained.includes(c.station_code)).map((w) => ({ ...w, tier: 2 as const, tierLabel: `trained for ${c.station.toLowerCase()}` })),
+    ...others.map((w) => ({ ...w, tier: 3 as const, tierLabel: `branch ${w.branch} · needs Manager ${w.branch}’s approval` })),
+  ].filter((w) => w.id !== c.sick_worker);
+  if (people.length === 0) return [];
+
+  const shifts = await q<WorkShift>('select * from candidate_shifts($1::uuid[], $2, $3)', [people.map((p) => p.id), addDays(c.day, -7), addDays(c.day, 7)]);
+  const asked = await q('select worker_id, status from offers where cover_id = $1', [coverId]);
+  return people.map((p) => {
+    const theirs = shifts.filter((s) => s.worker_id === p.id);
+    const away = theirs.some((s) => (s.kind === 'sick' || s.kind === 'leave') && (s.day === c.day || s.day === addDays(c.day, -1)));
+    const cover: WorkShift = { id: 'cover', worker_id: p.id, day: c.day, start_time: c.start_time, end_time: c.end_time,
+      kind: p.tier === 3 ? 'lent' : 'cover', rate: Math.max(Number(c.rate), 2), station_id: c.station_id };
+    const problems = checkWorker([...theirs, cover], { from: c.day, to: c.day }).filter((v) => v.level === 'error');
+    const week = theirs.filter((s) => s.day > addDays(c.day, -7) && s.day < addDays(c.day, 7) && s.kind !== 'sick');
+    return { id: p.id, code: p.code, full_name: p.full_name, branch: p.branch, branch_id: p.branch_id, tier: p.tier, tierLabel: p.tierLabel,
+      hours: week.length * 12, away, problems, asked: asked.find((a) => a.worker_id === p.id)?.status ?? null };
+  }).sort((a, b) => a.tier - b.tier || Number(a.away) - Number(b.away) || a.problems.length - b.problems.length || a.hours - b.hours || a.code.localeCompare(b.code));
+}
+
+const canAsk = (x: Candidate) => !x.away && x.problems.length === 0 && x.asked === null;
+
+// Sends one offer. Another branch's worker: waits for their manager's approval, unless a (human) GM sends it.
+export async function sendOffer(q: Query, coverId: string, workerId: string, actor: Actor, automatic = false): Promise<string> {
+  const c = await loadCover(q, coverId);
+  if (c.status !== 'open' || c.taken_by) return 'This shift is already covered.';
+  const [busy] = await q("select 1 from offers where cover_id = $1 and status in ('pending', 'awaiting_approval')", [coverId]);
+  if (busy) return 'An offer is already waiting for an answer — one offer at a time.';
+  const cand = (await rankCandidates(q, coverId)).find((x) => x.id === workerId);
+  if (!cand) return 'This worker cannot be offered this shift.';
+  if (!canAsk(cand)) return `${cand.full_name} cannot be offered: ${cand.away ? 'sick or on leave' : cand.asked ? 'already asked' : cand.problems.map((v) => v.rule).join(', ')}.`;
+
+  const approved = cand.tier < 3 || (actor.role === 'gm' && actor.userId !== SYSTEM_USER);
+  const rate = Math.max(Number(c.rate), 2);
+  const [offer] = await q(
+    `insert into offers (cover_id, worker_id, tier, status, day, start_time, end_time, zone, rate, created_by, created_at, approved_by, sent_at, expires_at)
+     select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, app_now(), $11,
+            case when $12 then app_now() end, case when $12 then app_now() + offer_expiry end from settings
+     returning id, expires_at`,
+    [coverId, workerId, cand.tier, approved ? 'pending' : 'awaiting_approval', c.day, c.start_time, c.end_time, c.zone, rate,
+     actor.userId, cand.tier === 3 && approved ? actor.userId : null, approved]);
+  if (approved) {
+    await notifyOffer(q, offer.id);
+    await q('select log_cover($1, $2, $3)', [coverId, `Offer sent to ${cand.full_name} (${cand.code}) · ${cand.tierLabel}. Reply within 2 h.`, automatic]);
+    return `Offer sent to ${cand.full_name} (${cand.code}).`;
+  }
+  for (const m of await q('select managers_of($1) as id', [cand.branch_id])) {
+    await q('select notify($1, null, $2, $3, $4, true, false)', [m.id, `Approval needed: lend ${cand.full_name} (${cand.code}) to branch ${c.branch}`,
+      `${c.zone} ${dayLabel(c.day)} ${c.start_time.slice(0, 5)}–${c.end_time.slice(0, 5)} at ${rate}×. Approve or refuse on your schedule page.`, `/schedule?branch=${cand.branch}`]);
+  }
+  await q('select log_cover($1, $2, $3)', [coverId, `Asked Manager ${cand.branch} to approve lending ${cand.full_name} (${cand.code}).`, automatic]);
+  return `Manager ${cand.branch} has been asked to approve lending ${cand.full_name} (${cand.code}).`;
+}
+
+// SMS + inbox to the worker. Cover for today or tomorrow is urgent, so it goes out even at night.
+async function notifyOffer(q: Query, offerId: string) {
+  const [o] = await q(`select o.*, (o.day <= app_today() + 1) as urgent, to_char(o.expires_at at time zone 'Europe/Vilnius', 'HH24:MI') as reply_by
+                       from offers o where o.id = $1`, [offerId]);
+  await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Shift offer: ${o.zone} ${dayLabel(o.day)} ${o.start_time.slice(0, 5)}–${o.end_time.slice(0, 5)}`,
+    `Paid ${o.rate}× (your rest day). Reply by ${o.reply_by}. Declining is free and never counted against you.`, '/me', o.urgent]);
+}
+
+// The other branch's manager (or the GM) answers a lending request.
+export async function approveOffer(q: Query, offerId: string, approve: boolean, actor: Actor): Promise<{ msg: string; coverId: string }> {
+  const [o] = await q("select o.*, w.full_name, w.code from offers o join v_workers w on w.id = o.worker_id where o.id = $1 and o.status = 'awaiting_approval'", [offerId]);
+  if (!o) return { msg: 'This request is no longer waiting.', coverId: '' };
+  if (approve) {
+    await q("update offers set status = 'pending', approved_by = $2, sent_at = app_now(), expires_at = app_now() + (select offer_expiry from settings) where id = $1", [offerId, actor.userId]);
+    await notifyOffer(q, offerId);
+  } else {
+    await q("update offers set status = 'refused', approved_by = $2, answered_at = app_now() where id = $1", [offerId, actor.userId]);
+  }
+  await q('select log_cover($1, $2, false)', [o.cover_id, approve ? `Lending ${o.full_name} (${o.code}) approved. Offer sent.` : `Lending ${o.full_name} (${o.code}) refused.`]);
+  return { msg: approve ? `Approved — the offer went to ${o.full_name} (${o.code}).` : `Refused. Branch ${o.zone[0]} has been told.`, coverId: o.cover_id };
+}
+
+// Ask the next lawful candidate in the branch (tiers 1–2). If there is none, the manager and GM are told to decide.
+export async function sendNextOffer(q: Query, coverId: string, actor: Actor): Promise<string> {
+  const c = await loadCover(q, coverId);
+  if (c.status !== 'open') return '';
+  const [busy] = await q("select 1 from offers where cover_id = $1 and status in ('pending', 'awaiting_approval')", [coverId]);
+  if (busy) return '';
+  const next = (await rankCandidates(q, coverId)).find((x) => x.tier < 3 && canAsk(x));
+  if (next) return sendOffer(q, coverId, next.id, actor, actor.userId === SYSTEM_USER);
+  const text = `No more candidates in branch ${c.branch} for ${c.zone} ${dayLabel(c.day)}. Choose someone from another branch (lending) or decide.`;
+  await q('select log_cover($1, $2, true)', [coverId, text]);
+  for (const m of await q('select managers_of($1) as id union select gm_users()', [c.branch_id])) {
+    await q('select notify($1, null, $2, $3, $4, true, true)', [m.id, `Cover still open: ${c.zone} ${dayLabel(c.day)}`, text, `/schedule?branch=${c.branch}&cover=${c.open_shift_id}`]);
+  }
+  return text;
+}
+
+// The escalation job. Runs as the system every time the clock moves (demo buttons; in production a cron calls /api/cron).
+// Every automatic step is written to the cover's timeline, so the manager sees "while you were away".
+export async function runEscalation(q: Query): Promise<string[]> {
+  const system: Actor = { userId: SYSTEM_USER, role: 'gm' };
+  const done: string[] = [];
+  // 1. offers nobody answered in time → expired (never counted against anyone) → next candidate
+  for (const o of await q(`update offers set status = 'expired', answered_at = app_now()
+                           where status = 'pending' and expires_at <= app_now() returning cover_id, worker_id`)) {
+    const [w] = await q('select full_name from v_workers where id = $1', [o.worker_id]);
+    await q('select log_cover($1, $2, true)', [o.cover_id, `No answer from ${w.full_name} in 2 h — offer expired (not counted against them).`]);
+    done.push(`offer to ${w.full_name} expired`);
+    const next = await sendNextOffer(q, o.cover_id, system);
+    if (next) done.push(next);
+  }
+  // 2. timers since the shift was opened (all are settings)
+  const covers = await q(`
+    select c.id, c.branch_id, c.open_shift_id, b.letter, b.letter || '-' || st.code as zone, sh.day,
+      (select count(*) from offers o where o.cover_id = c.id)::int as offers,
+      c.reminded_at is null and app_now() - c.opened_at >= s.remind_after as remind,
+      c.auto_offered_at is null and app_now() - c.opened_at >= s.auto_offer_after as auto_offer,
+      c.gm_at is null and app_now() - c.opened_at >= s.gm_after as tell_gm,
+      c.evening_at is null and app_now() >= ((sh.day - 1) + s.evening_sms) at time zone 'Europe/Vilnius' as evening
+    from covers c join shifts sh on sh.id = c.open_shift_id join stations st on st.id = sh.station_id
+    join branches b on b.id = c.branch_id cross join settings s
+    where c.status = 'open' and sh.day >= app_today()`);
+  for (const c of covers) {
+    const label = `${c.zone} ${dayLabel(c.day)}`;
+    const link = `/schedule?branch=${c.letter}&cover=${c.open_shift_id}`;
+    if (c.remind && c.offers === 0) {
+      for (const m of await q('select managers_of($1) as id', [c.branch_id])) await q('select notify($1, null, $2, $3, $4, true, false)', [m.id, `Reminder: ${label} still needs a cover`, 'Nobody has been asked yet.', link]);
+      await q('update covers set reminded_at = app_now() where id = $1', [c.id]);
+      await q('select log_cover($1, $2, true)', [c.id, 'Reminder SMS to the manager (30 min, nobody asked yet).']);
+      done.push(`reminder for ${label}`);
+    }
+    if (c.auto_offer && c.offers === 0) {
+      await q('update covers set auto_offered_at = app_now() where id = $1', [c.id]);
+      await q('select log_cover($1, $2, true)', [c.id, 'Manager did not act within 1 h — the system offers to candidate 1.']);
+      done.push(await sendNextOffer(q, c.id, system));
+    }
+    const [stillOpen] = await q("select 1 from covers where id = $1 and status = 'open'", [c.id]);
+    if (stillOpen && c.tell_gm) {
+      for (const g of await q('select gm_users() as id')) await q('select notify($1, null, $2, $3, $4, true, false)', [g.id, `Escalation: ${label} open for 6 h`, `Branch ${c.letter} has not found a cover yet.`, link]);
+      await q('update covers set gm_at = app_now() where id = $1', [c.id]);
+      await q('select log_cover($1, $2, true)', [c.id, 'Still open after 6 h — the general manager was told.']);
+      done.push(`GM told about ${label}`);
+    }
+    if (stillOpen && c.evening) {
+      for (const m of await q('select managers_of($1) as id union select gm_users()', [c.branch_id])) await q('select notify($1, null, $2, $3, $4, true, true)', [m.id, `Tomorrow: ${label} is still open`, 'Evening-before alert.', link]);
+      await q('update covers set evening_at = app_now() where id = $1', [c.id]);
+      await q('select log_cover($1, $2, true)', [c.id, 'Evening before the shift — SMS to the manager and the general manager.']);
+      done.push(`evening alert for ${label}`);
+    }
+  }
+  return done.filter(Boolean);
+}

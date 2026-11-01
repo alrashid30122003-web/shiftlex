@@ -1,0 +1,52 @@
+export const dynamic = 'force-dynamic';
+
+import Link from 'next/link';
+import { getSession, homeFor } from '@/lib/session';
+import { SiteHeader } from '@/components/SiteHeader';
+
+// The public home page: what ShiftLex is, in three short parts. Logged-in people get a button to their own page.
+const steps = [
+  ['Plan', 'Generate the week from the 4/3 rotation and publish it 7 days ahead.'],
+  ['Check', 'Every change is checked against the Labour Code before it is saved.'],
+  ['Cover', 'A sick shift is offered to the best colleague who can legally take it.'],
+];
+const roles = [
+  ['Worker', 'own shifts, offers, sick report — on the phone'],
+  ['Branch manager', 'the branch schedule, staff and covers'],
+  ['General manager', 'all branches and escalations'],
+];
+
+export default async function Home() {
+  const s = await getSession();
+  const start = s ? { href: homeFor(s.role), label: 'Open my workspace' } : { href: '/login', label: 'Try the demo' };
+
+  return (
+    <>
+      <SiteHeader session={s} current="/" />
+      <main className="mx-auto w-full max-w-[880px] flex-1 px-4 py-16 sm:px-8">
+        <h1 className="text-[36px] font-bold leading-tight tracking-tight sm:text-[44px]">Restaurant schedules that follow the Labour Code.</h1>
+        <p className="mt-4 max-w-[600px] text-lg text-[#4B5A53]">One website for the whole team: managers plan on a computer, staff check shifts on their phone.</p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link href={start.href} className="rounded-lg bg-[#0B6B5E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#0A5449]">{start.label}</Link>
+          <Link href="/rules" className="rounded-lg border border-[#C9D3CE] bg-white px-5 py-3 text-sm font-semibold hover:border-[#0B6B5E]">The rules</Link>
+        </div>
+
+        <ol className="mt-16 grid gap-8 sm:grid-cols-3">
+          {steps.map(([title, text], i) => (
+            <li key={title}>
+              <div className="font-mono text-sm text-[#0B6B5E]">0{i + 1}</div>
+              <h2 className="mt-1 font-bold">{title}</h2>
+              <p className="mt-1 text-sm text-[#4B5A53]">{text}</p>
+            </li>
+          ))}
+        </ol>
+
+        <ul className="mt-14 divide-y divide-[#DCE3DF] border-y border-[#DCE3DF] text-sm">
+          {roles.map(([who, sees]) => (
+            <li key={who} className="flex justify-between gap-4 py-3"><span className="font-semibold">{who}</span><span className="text-right text-[#4B5A53]">{sees}</span></li>
+          ))}
+        </ul>
+      </main>
+    </>
+  );
+}

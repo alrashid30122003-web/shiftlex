@@ -1,0 +1,100 @@
+// The weekly grid: one block per station, one row per worker, 7 day cells. Pure display; data comes in as props.
+// Cells with a broken rule are red; a worker's broken rules show as chips next to the name (hover for the article).
+import { DEMO_TODAY, HOLIDAYS, dayLabel, hm, isoWeek } from '@/lib/dates';
+import type { Violation } from '@/lib/rules/rules';
+
+export type Shift = { id: string; day: string; start_time: string; end_time: string; kind: string; rate: number; note: string | null; station_id: string; station: string; station_code: string; zone: string; worker_id: string | null; worker: string | null; worker_code: string | null };
+export type Worker = { id: string; code: string; full_name: string; station_id: string | null; pair_slot: number | null };
+export type Station = { id: string; code: string; name: string; sort: number };
+
+const cellStyle: Record<string, string> = {
+  work: 'bg-white border-[#D5DDD9]',
+  hol: 'bg-[#E8EFFC] border-[#C4D4F2] text-[#1F4489]',
+  sick: 'bg-[#FBF1E3] border-[#EBD3AE] text-[#7A4B00]',
+  cover: 'bg-[#E2F2EE] border-[#9FD1C5] text-[#0A5449]',
+  open: 'bg-white border-dashed border-[#0B6B5E] text-[#0A5449] border-[1.5px]',
+  off: 'border-dashed border-[#D5DDD9] text-[#6B7872]',
+};
+
+// Rolling rules mark every shift in their 7-day window; pair rules (R6, R8) the two shifts; the rest one shift.
+const flags = (v: Violation, day: string) =>
+  ['R2', 'R3', 'R5', 'R7'].includes(v.rule) ? day >= v.days[0] && day <= v.days[1] : v.days.includes(day);
+
+export function ScheduleGrid({ stations, workers, shifts, branch, days, violations = [], moveHref, coverHref, selected }: {
+  stations: Station[]; workers: Worker[]; shifts: Shift[]; branch: string; days: string[];
+  violations?: Violation[]; moveHref?: (s: Shift) => string | null; coverHref?: (s: Shift) => string; selected?: string;
+}) {
+  const problems = (wid: string) => violations.filter((v) => v.worker_id === wid && v.level === 'error');
+  const byWorker = (wid: string | null, day: string) => shifts.find((s) => s.worker_id === wid && s.day === day);
+  const openOn = (stationId: string, day: string) => shifts.find((s) => s.station_id === stationId && s.worker_id === null && s.day === day);
+  const hours = (wid: string) => shifts.filter((s) => s.worker_id === wid && s.kind !== 'sick' && s.kind !== 'leave').length * 12;
+  // slot 1 has the long week in even ISO weeks, slot 2 in odd weeks
+  const isLong = (slot: number | null) => (slot === 1) === (isoWeek(days[0]) % 2 === 0);
+  const reserves = workers.filter((w) => !w.station_id);
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white p-4">
+      <div className="grid min-w-[980px] grid-cols-[220px_repeat(7,minmax(0,1fr))] gap-1.5">
+        <div />
+        {days.map((d) => (
+          <div key={d} className={`rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${d === DEMO_TODAY ? 'bg-[#15201B] text-white' : HOLIDAYS.has(d) ? 'bg-[#E8EFFC] text-[#1F4489]' : 'bg-[#F3F5F4]'}`}>{dayLabel(d)}{d === DEMO_TODAY ? ' · today' : ''}</div>
+        ))}
+        {stations.sort((a, b) => a.sort - b.sort).map((st) => {
+          const rows = workers.filter((w) => w.station_id === st.id).sort((a, b) => (a.pair_slot ?? 0) - (b.pair_slot ?? 0));
+          const hasOpen = days.some((d) => openOn(st.id, d));
+          return (
+            <div key={st.id} className="contents">
+              <div className="col-span-8 mt-2 flex items-center gap-2 border-t border-[#EEF1EF] pt-2 text-sm font-bold">
+                {st.name} <span className="rounded bg-[#15201B] px-1.5 py-px font-mono text-[11px] font-bold text-white">{branch}-{st.code}</span>
+              </div>
+              {hasOpen && (
+                <>
+                  <div className="self-center text-sm font-semibold">Open shift <span className="ml-1 font-mono text-xs text-[#4B5A53]">{branch}-{st.code}</span></div>
+                  {days.map((d) => {
+                    const o = openOn(st.id, d);
+                    const cls = `block min-h-[52px] rounded-lg border px-2 py-1.5 text-xs ${o ? cellStyle.open : 'border-transparent'} ${o && o.id === selected ? 'ring-2 ring-[#0B6B5E]' : ''}`;
+                    if (!o) return <div key={d} className={cls} />;
+                    const body = <><b>{hm(o.start_time)}–{hm(o.end_time)}</b><br />{o.note ?? 'needs cover'}{coverHref ? <><br /><u>Find cover →</u></> : ''}</>;
+                    return coverHref ? <a key={d} href={coverHref(o)} className={cls}>{body}</a> : <div key={d} className={cls}>{body}</div>;
+                  })}
+                </>
+              )}
+              {rows.map((w) => (
+                <div key={w.id} className="contents">
+                  <div className="self-center text-sm">
+                    <span className="font-semibold">{w.full_name}</span> <span className="font-mono text-xs text-[#4B5A53]">{w.code}</span>
+                    <span className="ml-2 rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]">{w.pair_slot === null ? 'Lent in' : isLong(w.pair_slot) ? 'Long week' : 'Short week'} · {hours(w.id)}h</span>
+                    {problems(w.id).map((v, i) => <span key={i} title={v.message} className="ml-1 rounded-full bg-[#FDECE8] px-2 py-px text-[11px] font-bold text-[#8F2414]">{v.rule}</span>)}
+                  </div>
+                  {days.map((d) => {
+                    const s = byWorker(w.id, d);
+                    const kind = !s ? 'off' : s.kind === 'sick' ? 'sick' : s.kind === 'cover' || s.kind === 'lent' ? 'cover' : s.rate > 1 ? 'hol' : 'work';
+                    const red = s && s.kind !== 'sick' && problems(w.id).some((v) => flags(v, d));
+                    const href = s && moveHref ? moveHref(s) : null;
+                    const cls = `block min-h-[52px] rounded-lg border px-2 py-1.5 text-xs ${red ? 'border-[1.5px] border-[#C2412C] bg-[#FDECE8] text-[#8F2414]' : cellStyle[kind]} ${s && s.id === selected ? 'ring-2 ring-[#0B6B5E]' : ''} ${href ? 'hover:border-[#0B6B5E]' : ''}`;
+                    const body = !s ? 'rest' : s.kind === 'sick' ? <><b>sick</b><br />{s.note}</> : <><b>{hm(s.start_time)}–{hm(s.end_time)}</b>{s.rate > 1 ? <> · {s.rate}×</> : ''}{s.kind !== 'planned' ? <br /> : ''}{s.kind !== 'planned' ? s.kind : ''}</>;
+                    return href
+                      ? <a key={d} href={href} title="Move this shift to someone else" className={cls}>{body}</a>
+                      : <div key={d} className={cls}>{body}</div>;
+                  })}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+        {reserves.length > 0 && (
+          <>
+            <div className="col-span-8 mt-2 border-t border-[#EEF1EF] pt-2 text-sm font-bold">Not on a station yet <span className="font-normal text-[#4B5A53]">· reserve, no rotation shifts</span></div>
+            {reserves.map((w) => (
+              <div key={w.id} className="col-span-8 text-sm"><span className="font-semibold">{w.full_name}</span> <span className="font-mono text-xs text-[#4B5A53]">{w.code}</span></div>
+            ))}
+          </>
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#4B5A53]">
+        <span>Every station 10:00–22:00 · long week 4 days, short week 3 days, swap each week</span>
+        <span>Blue = public holiday 2×</span><span>Orange = sick</span><span>Dashed green = open shift</span><span>Red = breaks a Labour Code rule</span>{moveHref && <span>Click a shift to move it</span>}
+      </div>
+    </div>
+  );
+}

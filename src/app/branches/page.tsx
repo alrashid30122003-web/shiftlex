@@ -1,0 +1,113 @@
+export const dynamic = 'force-dynamic';
+
+import { requireRole } from '@/lib/session';
+import { asUser } from '@/lib/db';
+import { Header } from '@/components/Header';
+import { WEEK44, dayLabel } from '@/lib/dates';
+
+const when = (t: Date) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
+const daysLeft = (d: string, today: string) => Math.round((Date.parse(d) - Date.parse(today)) / 86400000);
+
+// General manager only: all three branches side by side, what needs attention, and what happened lately.
+export default async function Branches() {
+  const s = await requireRole('gm');
+  const data = await asUser(s.userId, async (q) => ({
+    today: (await q('select app_today()::text as d'))[0].d as string,
+    clock: (await q("select to_char(app_now() at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t"))[0].t as string,
+    branches: await q('select b.id, b.letter, b.name, c.name as company from branches b join companies c on c.id = b.company_id order by b.letter'),
+    shifts: await q('select branch, kind, worker_id, day from v_shifts where day between $1 and $2', [WEEK44[0], WEEK44[6]]),
+    workers: await q("select branch, code, full_name, citizenship, permit_expires from v_workers where status = 'active'"),
+    covers: await q(`select c.id, c.opened_at, c.gm_at, b.letter, b.letter || '-' || st.code as zone, sh.day, sh.id as open_shift_id,
+                       (select o.status from offers o where o.cover_id = c.id order by o.created_at desc limit 1) as last_offer
+                     from covers c join shifts sh on sh.id = c.open_shift_id join stations st on st.id = sh.station_id join branches b on b.id = c.branch_id
+                     where c.status = 'open' order by sh.day`),
+    approvals: await q(`select o.id, o.zone, o.day, w.full_name, w.code, w.branch from offers o join v_workers w on w.id = o.worker_id
+                        where o.status = 'awaiting_approval'`),
+    deadlines: await q(`select d.kind, d.due, d.about, b.letter from deadlines d join branches b on b.id = d.branch_id
+                        where d.done_at is null order by d.due`),
+    activity: await q(`select e.id, e.at, e.what, e.actor, e.automatic, b.letter from cover_events e join covers c on c.id = e.cover_id
+                       join branches b on b.id = c.branch_id order by e.id desc limit 10`),
+  }));
+  const { today, clock, branches, shifts, workers, covers, approvals, deadlines, activity } = data;
+  const permits = workers.filter((w) => w.citizenship === 'NONEU' && w.permit_expires && daysLeft(w.permit_expires, today) < 122)
+    .sort((a, b) => a.permit_expires.localeCompare(b.permit_expires));
+  const attention = covers.length + approvals.length + deadlines.length + permits.length;
+
+  return (
+    <>
+      <Header session={s} current="/branches" />
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
+        <div className="text-[13px] font-medium text-[#4B5A53]">Restaurant group · week 44 · each branch is its own company · demo clock {clock}</div>
+        <h1 className="mb-5 text-[28px] font-bold leading-tight tracking-tight">All branches</h1>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          {branches.map((b) => {
+            const sh = shifts.filter((x) => x.branch === b.letter);
+            const open = sh.filter((x) => x.worker_id === null).length;
+            const sick = sh.filter((x) => x.kind === 'sick').length;
+            const lent = sh.filter((x) => x.kind === 'lent').length;
+            const staff = workers.filter((w) => w.branch === b.letter).length;
+            const todo = covers.filter((c) => c.letter === b.letter).length + deadlines.filter((d) => d.letter === b.letter).length
+              + permits.filter((w) => w.branch === b.letter).length;
+            return (
+              <a key={b.id} href={`/schedule?branch=${b.letter}`} className={`rounded-xl bg-white p-4 hover:shadow-sm ${open ? 'border-[1.5px] border-[#C2412C]' : 'border border-[#DCE3DF]'}`}>
+                <div className="flex items-start justify-between"><div><div className="text-base font-bold">{b.name}</div><div className="text-xs text-[#4B5A53]">{b.company} · {staff} staff</div></div>
+                  <span className={`rounded-full px-2 py-px text-[11px] font-bold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} open` : 'Covered'}</span></div>
+                <div className="mt-3 grid grid-cols-4 gap-2 text-xs text-[#4B5A53]">
+                  <div>Shifts<div className="font-mono text-lg font-semibold text-[#15201B]">{sh.filter((x) => x.worker_id && x.kind !== 'sick').length}</div></div>
+                  <div>Open<div className="font-mono text-lg font-semibold text-[#15201B]">{open}</div></div>
+                  <div>Sick<div className="font-mono text-lg font-semibold text-[#15201B]">{sick}</div></div>
+                  <div>Lent in<div className="font-mono text-lg font-semibold text-[#15201B]">{lent}</div></div>
+                </div>
+                <div className="mt-3 flex justify-between text-xs"><span className="font-semibold text-[#0B6B5E]">Open schedule →</span>{todo > 0 && <span className="font-semibold text-[#7A4B00]">{todo} to do</span>}</div>
+              </a>
+            );
+          })}
+        </div>
+
+        <div className="mt-6 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+          <section className="rounded-xl border border-[#DCE3DF] bg-white p-4">
+            <h2 className="font-bold">Needs attention {attention > 0 && <span className="ml-1 rounded-full bg-[#FFF1D6] px-2 py-px text-xs text-[#7A4B00]">{attention}</span>}</h2>
+            {attention === 0 && <p className="mt-2 text-sm text-[#1D6B3E]">✓ Nothing waiting. Every shift is covered and no deadline is due.</p>}
+            <ul className="mt-2 divide-y divide-[#EEF1EF] text-sm">
+              {covers.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span><Tag color="red">Open shift</Tag> {c.zone} · {dayLabel(c.day)} · {c.last_offer === 'pending' ? 'offer waiting for an answer' : c.last_offer === 'awaiting_approval' ? 'waiting for lending approval' : 'nobody asked yet'}{c.gm_at ? ' · escalated to you' : ''}</span>
+                  <a href={`/schedule?branch=${c.letter}&cover=${c.open_shift_id}`} className="text-xs font-semibold text-[#0B6B5E] hover:underline">Find cover →</a>
+                </li>
+              ))}
+              {approvals.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span><Tag color="blue">Lending</Tag> {a.full_name} {a.code} → {a.zone} · {dayLabel(a.day)} · Manager {a.branch} to approve</span>
+                  <a href={`/schedule?branch=${a.branch}`} className="text-xs font-semibold text-[#0B6B5E] hover:underline">Approve →</a>
+                </li>
+              ))}
+              {deadlines.map((d, i) => (
+                <li key={i} className="py-2"><Tag color="amber">{d.kind}</Tag> due {dayLabel(d.due)} ({daysLeft(d.due, today)} d) · {d.about}</li>
+              ))}
+              {permits.map((w) => (
+                <li key={w.code} className="py-2"><Tag color={daysLeft(w.permit_expires, today) < 31 ? 'red' : 'amber'}>Permit</Tag> {w.full_name} {w.code} · residence permit expires {w.permit_expires} ({daysLeft(w.permit_expires, today)} d) — {daysLeft(w.permit_expires, today) < 31 ? 'urgent' : 'renewal window open'}</li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="rounded-xl border border-[#DCE3DF] bg-white p-4">
+            <h2 className="font-bold">Recent activity</h2>
+            {activity.length === 0 && <p className="mt-2 text-sm text-[#4B5A53]">Nothing yet this week. Sick reports, offers and automatic steps appear here.</p>}
+            <ol className="mt-2 space-y-1.5 text-sm">
+              {activity.map((e) => (
+                <li key={e.id}><span className="font-mono text-xs text-[#4B5A53]">{when(e.at)} · {e.letter}</span> {e.automatic && <span className="rounded bg-[#EEF1EF] px-1.5 text-[11px] font-semibold text-[#4B5A53]">automatic</span>} {e.what}</li>
+              ))}
+            </ol>
+          </section>
+        </div>
+        <p className="mt-4 text-xs text-[#4B5A53]">Only the General manager can open this page; a branch manager who types the address is sent back to their own schedule.</p>
+      </main>
+    </>
+  );
+}
+
+function Tag({ color, children }: { color: 'red' | 'blue' | 'amber'; children: React.ReactNode }) {
+  const cls = { red: 'bg-[#FDECE8] text-[#8F2414]', blue: 'bg-[#E8EFFC] text-[#1F4489]', amber: 'bg-[#FFF1D6] text-[#7A4B00]' }[color];
+  return <span className={`mr-1 rounded-full px-2 py-px text-[11px] font-bold ${cls}`}>{children}</span>;
+}
