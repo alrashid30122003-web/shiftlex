@@ -1,0 +1,3 @@
+# Database migrations are fingerprinted by Netlify when applied: keep their bytes exactly as written
+# (no line-ending conversion between Windows and Linux), or the next deploy says "modified after being applied".
+netlify/database/migrations/** -text
