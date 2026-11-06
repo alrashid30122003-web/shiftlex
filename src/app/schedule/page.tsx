@@ -67,6 +67,11 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     .filter((w, i, all) => all.findIndex((v) => v.id === w.id) === i)];
   const violations = [...checkAll(checkShifts, { from: days[0], to: days[6] }), ...(week?.published_at ? checkPublish(week.published_at, monday) : [])];
   const errors = violations.filter((v) => v.level === 'error');
+  // every station needs one person every day: days where nobody works it and no open shift is waiting for cover
+  const gaps = shifts.length === 0 ? [] : stations
+    .map((st) => ({ st, days: days.filter((d) => !shifts.some((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave')) }))
+    .filter((g) => g.days.length > 0);
+  const gapDays = gaps.reduce((n, g) => n + g.days.length, 0);
   const who = (id: string | null) => workers.find((w) => w.id === id);
   const moving = shifts.find((x) => x.id === params.move && x.worker_id && x.kind === 'planned' && x.day >= DEMO_TODAY);
   const open = shifts.filter((x) => x.worker_id === null).length;
@@ -86,7 +91,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             {week?.published_at
               ? <span className="rounded-full bg-[#D7EEDF] px-3 py-1.5 font-semibold text-[#1D6B3E]">Published {when(week.published_at)}</span>
               : <span className="rounded-full bg-[#EEF1EF] px-3 py-1.5 font-semibold text-[#4B5A53]">{week?.generated_at ? 'Draft · not published' : 'Not generated'}</span>}
-            {shifts.length > 0 && <span className={`rounded-full px-3 py-1.5 font-semibold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} open shift${open > 1 ? 's' : ''}` : 'All shifts covered'}</span>}
+            {shifts.length > 0 && (open > 0 || gapDays === 0) && <span className={`rounded-full px-3 py-1.5 font-semibold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} open shift${open > 1 ? 's' : ''}` : 'All shifts covered'}</span>}
+            {gapDays > 0 && <span className="rounded-full bg-[#FDECE8] px-3 py-1.5 font-semibold text-[#8F2414]">{gapDays} day{gapDays > 1 ? 's' : ''} with nobody planned</span>}
             {sick > 0 && <span className="rounded-full bg-[#FFF1D6] px-3 py-1.5 font-semibold text-[#7A4B00]">{sick} sick</span>}
           </div>
         </div>
@@ -150,6 +156,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </div>
           )}
         </div>
+
+        {gaps.length > 0 && (
+          <div className="mb-4 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-2.5 text-sm text-[#8F2414]">
+            <div className="font-semibold">Nobody is planned at {gaps.length === 1 ? 'one station' : `${gaps.length} stations`} on some days</div>
+            {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code}: {g.days.map(dayLabel).join(', ')}</div>)}
+            <div className="mt-1 text-xs">Usually a pair slot is empty (someone archived or not yet added). Add a worker on the Staff page with that station and slot, then generate again — or move a shift here.</div>
+          </div>
+        )}
 
         {shifts.length > 0 && (
           violations.length === 0
