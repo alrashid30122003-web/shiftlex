@@ -166,6 +166,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               </div>
         )}
 
+        {shifts.length === 0 && !week?.published_at && (
+          <form action={generateWeek} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border-[1.5px] border-dashed border-[#0B6B5E] bg-white px-4 py-3 text-sm">
+            <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
+            <span><b>Week {isoWeek(monday)} has no shifts yet.</b> Fill it from each person’s station and slot, check it, then publish.</span>
+            <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Generate week {isoWeek(monday)}</button>
+          </form>
+        )}
+
         {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} letter={letter} monday={monday} published={!!week?.published_at} today={DEMO_TODAY} />}
 
         <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} violations={violations} selected={moving?.id}
