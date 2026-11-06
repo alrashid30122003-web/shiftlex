@@ -4,7 +4,7 @@ import { DEMO_TODAY, HOLIDAYS, dayLabel, hm, isoWeek } from '@/lib/dates';
 import type { Violation } from '@/lib/rules/rules';
 
 export type Shift = { id: string; day: string; start_time: string; end_time: string; kind: string; rate: number; note: string | null; station_id: string; station: string; station_code: string; zone: string; worker_id: string | null; worker: string | null; worker_code: string | null };
-export type Worker = { id: string; code: string; full_name: string; station_id: string | null; pair_slot: number | null };
+export type Worker = { id: string; code: string; full_name: string; station_id: string | null; pair_slot: number | null; tag?: string };
 export type Station = { id: string; code: string; name: string; sort: number };
 
 const cellStyle: Record<string, string> = {
@@ -63,7 +63,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, violatio
                 <div key={w.id} className="contents">
                   <div className="self-center text-sm">
                     <span className="font-semibold">{w.full_name}</span> <span className="font-mono text-xs text-[#4B5A53]">{w.code}</span>
-                    <span className="ml-2 rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]">{w.pair_slot === null ? 'Lent in' : isLong(w.pair_slot) ? 'Long week' : 'Short week'} · {hours(w.id)}h</span>
+                    <span className="ml-2 rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]">{w.tag ?? (isLong(w.pair_slot) ? 'Long week' : 'Short week')} · {hours(w.id)}h</span>
                     {problems(w.id).map((v, i) => <span key={i} title={v.message} className="ml-1 rounded-full bg-[#FDECE8] px-2 py-px text-[11px] font-bold text-[#8F2414]">{v.rule}</span>)}
                   </div>
                   {days.map((d) => {

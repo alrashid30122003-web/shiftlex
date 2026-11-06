@@ -60,9 +60,10 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
   const { branch, stations, workers: own, shifts, checkShifts, week, clock, approvals, away, cover } = data;
-  // people lent in from another branch get a row under the station they cover
+  // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
-    .map((x) => ({ id: x.worker_id!, code: x.worker_code!, full_name: `${x.worker} (lent)`, station_id: x.station_id, pair_slot: null }))
+    .map((x) => ({ id: x.worker_id!, code: x.worker_code!, full_name: x.worker!, station_id: x.station_id, pair_slot: null,
+      tag: x.worker_code!.startsWith(letter) ? 'Archived' : `Lent from ${x.worker_code![0]}` }))
     .filter((w, i, all) => all.findIndex((v) => v.id === w.id) === i)];
   const violations = [...checkAll(checkShifts, { from: days[0], to: days[6] }), ...(week?.published_at ? checkPublish(week.published_at, monday) : [])];
   const errors = violations.filter((v) => v.level === 'error');
