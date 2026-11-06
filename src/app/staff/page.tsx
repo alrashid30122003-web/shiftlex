@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
-import { addStation, addWorker, archiveWorker } from './actions';
+import { addStation, addWorker, archiveWorker, changePlace } from './actions';
 
 // Residence permit of a non-EU worker: renewal window opens 4 months before expiry, urgent under 1 month.
 function permitBadge(expires: string | null) {
@@ -26,7 +26,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     return {
       branch,
       stations: await q('select id, code, name from stations where branch_id = $1 order by sort', [branch.id]),
-      workers: await q(`select id, code, full_name, station, zone, pair_slot, phone, citizenship, permit_expires, status
+      workers: await q(`select id, code, full_name, station_id, station, zone, pair_slot, phone, citizenship, permit_expires, status
                         from v_workers where branch_id = $1 order by seq`, [branch.id]),
     };
   });
@@ -59,7 +59,23 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                   <tr key={w.id} className="border-b border-[#F3F5F4]">
                     <td className="px-4 py-2 font-mono text-xs font-semibold">{w.code}</td>
                     <td className="font-semibold">{w.full_name}</td>
-                    <td>{w.station ? <>{w.station} <span className="font-mono text-xs text-[#4B5A53]">{w.zone}</span> · {w.pair_slot}</> : <span className="text-[#6B7872]">reserve</span>}</td>
+                    <td>
+                      {w.station ? <>{w.station} <span className="font-mono text-xs text-[#4B5A53]">{w.zone}</span> · {w.pair_slot}</> : <span className="text-[#6B7872]">reserve</span>}
+                      <details className="inline-block align-top">
+                        <summary className="ml-2 cursor-pointer text-xs font-semibold text-[#0B6B5E]">Change</summary>
+                        <form action={changePlace} className="mt-1 flex gap-1.5">
+                          <input type="hidden" name="branch" value={letter} /><input type="hidden" name="id" value={w.id} />
+                          <select name="place" aria-label="Station and slot" defaultValue={w.station_id ? `${w.station_id}|${w.pair_slot}` : ''} className="rounded-md border border-[#C9D3CE] px-2 py-1 text-xs">
+                            <option value="">No station (reserve)</option>
+                            {stations.flatMap((st) => [1, 2].map((slot) => {
+                              const holder = active.find((o) => o.station_id === st.id && o.pair_slot === slot && o.id !== w.id);
+                              return <option key={`${st.id}${slot}`} value={`${st.id}|${slot}`} disabled={!!holder}>{st.name} · slot {slot} {holder ? `— ${holder.full_name}` : '(free)'}</option>;
+                            }))}
+                          </select>
+                          <button className="rounded-md bg-[#0B6B5E] px-2 py-1 text-xs font-semibold text-white">Save</button>
+                        </form>
+                      </details>
+                    </td>
                     <td className="hidden text-[#4B5A53] md:table-cell">{w.phone ?? '—'}</td>
                     <td>{w.citizenship === 'NONEU' ? <>Non-EU {permitBadge(w.permit_expires)}</> : 'EU'}</td>
                     <td className="pr-4 text-right">

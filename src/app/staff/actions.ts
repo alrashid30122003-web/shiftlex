@@ -58,6 +58,26 @@ export async function archiveWorker(form: FormData) {
   });
 }
 
+// Move a worker to another station / pair slot, or make them a reserve. Only weeks generated after this change
+// follow the new place; shifts that already exist stay as they are (move them on the schedule if needed).
+export async function changePlace(form: FormData) {
+  await onBranch(form, async (q) => {
+    const [w] = await q('select id, code, full_name from v_workers where id = $1', [text(form, 'id')]);
+    if (!w) return 'Worker not found.';
+    const [stationId, slotText] = text(form, 'place').split('|');
+    const slot = stationId ? Number(slotText) : null;
+    if (stationId) {
+      const [taken] = await q("select full_name from workers where station_id = $1 and pair_slot = $2 and status = 'active' and id <> $3", [stationId, slot, w.id]);
+      if (taken) return `That slot already belongs to ${taken.full_name}.`;
+    }
+    await q('update workers set station_id = $1, pair_slot = $2 where id = $3', [stationId || null, slot, w.id]);
+    const [v] = await q('select station, zone from v_workers where id = $1', [w.id]);
+    return stationId
+      ? `${w.full_name} (${w.code}) now works ${v.station} ${v.zone}, slot ${slot}. Generate the next week to give them shifts.`
+      : `${w.full_name} (${w.code}) is now a reserve (no rotation shifts).`;
+  });
+}
+
 // New station: a 2-letter code and a name. The rules never depend on the station's name.
 export async function addStation(form: FormData) {
   await onBranch(form, async (q, branchId) => {
