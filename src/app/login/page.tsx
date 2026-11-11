@@ -5,7 +5,7 @@ import { login } from './actions';
 
 const demo = [
   { email: 'egle@demo.shiftlex.lt', name: 'Eglė S.', role: 'Worker · B-002', cls: 'bg-[#E2F2EE] text-[#0A5449]' },
-  { email: 'rasa@demo.shiftlex.lt', name: 'Rasa J.', role: 'Manager A', cls: 'bg-[#E8EFFC] text-[#1F4489]' },
+  { email: 'jovita@demo.shiftlex.lt', name: 'Jovita', role: 'Manager A', cls: 'bg-[#E8EFFC] text-[#1F4489]' },
   { email: 'asta@demo.shiftlex.lt', name: 'Asta R.', role: 'Manager B', cls: 'bg-[#E8EFFC] text-[#1F4489]' },
   { email: 'tomas@demo.shiftlex.lt', name: 'Tomas G.', role: 'Manager C', cls: 'bg-[#E8EFFC] text-[#1F4489]' },
   { email: 'andrius@demo.shiftlex.lt', name: 'Andrius K.', role: 'General manager', cls: 'bg-[#15201B] text-white' },

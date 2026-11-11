@@ -43,7 +43,7 @@ To look inside the database: open **pgAdmin 4** (installed with PostgreSQL) → 
 |---|---|
 | Eglė S. (Worker) | "My week": her 3 shifts Fri–Sun, nothing about anyone else |
 | Asta R. (Manager B) | Branch B schedule, 9 stations, 18 workers, "All shifts covered" |
-| Rasa J. (Manager A) | Branch A schedule only (even typing `?branch=B` in the address shows A) |
+| Jovita (Manager A) | Branch A (Molas Grill LT) schedule only (even typing `?branch=B` in the address shows A) |
 | Andrius K. (General manager) | All branches: 3 cards, all covered; tabs A/B/C on the schedule |
 | As Asta, type `localhost:3000/branches` | Sent back to the schedule — managers cannot open the group page |
 | As Eglė, type `localhost:3000/schedule` | Sent back to My week |
