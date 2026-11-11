@@ -78,18 +78,18 @@ describe('manager Asta (branch B)', () => {
   });
 });
 
-describe('general manager Andrius', () => {
+describe('general manager', () => {
   it('sees all three branches', async () => {
-    const andrius = (await idFor('andrius@demo.shiftlex.lt'))!;
-    const rows = await asUser(andrius, (q) => q('select distinct branch from v_workers order by branch'));
+    const gm = (await idFor('lina@demo.shiftlex.lt'))!;
+    const rows = await asUser(gm, (q) => q('select distinct branch from v_workers order by branch'));
     expect(rows.map((r) => r.branch)).toEqual(['A', 'B', 'C']);
   });
   it('every change is written to the audit log by the database', async () => {
-    const andrius = (await idFor('andrius@demo.shiftlex.lt'))!;
-    await andUndo(andrius, async (q) => {
+    const gm = (await idFor('lina@demo.shiftlex.lt'))!;
+    await andUndo(gm, async (q) => {
       await q("update workers set phone = '+37060000000' where seq = 1 and branch_id = (select id from branches where letter = 'B')");
       const [log] = await q("select action, user_id from audit_log order by id desc limit 1");
-      expect(log).toEqual({ action: 'workers.update', user_id: andrius });
+      expect(log).toEqual({ action: 'workers.update', user_id: gm });
     });
   });
 });

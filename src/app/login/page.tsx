@@ -8,7 +8,7 @@ const demo = [
   { email: 'jovita@demo.shiftlex.lt', name: 'Jovita', role: 'Manager A', cls: 'bg-[#E8EFFC] text-[#1F4489]' },
   { email: 'asta@demo.shiftlex.lt', name: 'Asta R.', role: 'Manager B', cls: 'bg-[#E8EFFC] text-[#1F4489]' },
   { email: 'tomas@demo.shiftlex.lt', name: 'Tomas G.', role: 'Manager C', cls: 'bg-[#E8EFFC] text-[#1F4489]' },
-  { email: 'andrius@demo.shiftlex.lt', name: 'Andrius K.', role: 'General manager', cls: 'bg-[#15201B] text-white' },
+  { email: 'lina@demo.shiftlex.lt', name: 'Lina', role: 'General manager', cls: 'bg-[#15201B] text-white' },
 ];
 // workers in the step 4 stories; every worker can log in as <code>@demo.shiftlex.lt
 const story = [

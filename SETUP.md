@@ -26,6 +26,7 @@ Open **http://localhost:3000** → the Log in page. Click a demo account (passwo
 |---|---|
 | `npm run dev` | Starts the website |
 | `npm test` | Runs all automatic tests (41): rotation, security, the Labour Code rules engine and both step 4 stories. All should be green |
+| `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
 
@@ -50,7 +51,7 @@ To look inside the database: open **pgAdmin 4** (installed with PostgreSQL) → 
 | Eglė S. (Worker) | "My week": her 3 shifts Fri–Sun, nothing about anyone else |
 | Asta R. (Manager B) | Branch B schedule, 9 stations, 18 workers, "All shifts covered" |
 | Jovita (Manager A) | Branch A (Molas Grill LT) schedule only (even typing `?branch=B` in the address shows A) |
-| Andrius K. (General manager) | All branches: 3 cards, all covered; tabs A/B/C on the schedule |
+| Lina (General manager) | All branches: 3 cards, all covered; tabs A/B/C on the schedule |
 | As Asta, type `localhost:3000/branches` | Sent back to the schedule — managers cannot open the group page |
 | As Eglė, type `localhost:3000/schedule` | Sent back to My week |
 
@@ -111,7 +112,7 @@ Afterwards run `npm run db:reset` to get the clean demo back.
 | **Paulius D.** → **Accept** | Thursday: "C-FR · lent · 2×" |
 | **Tomas G.** → Schedule | Fryer row "Paulius D. (lent) B-004" on Thursday at 2× (the hours go on the B → C act in step 5) |
 
-**Also try:** +6 h with an open shift → "GM told"; Andrius → Inbox shows the escalation and the **SMS log of everyone** (quiet hours: SMS after 22:00 wait until 08:00 unless it is cover for today/tomorrow).
+**Also try:** +6 h with an open shift → "GM told"; Lina (general manager) → Inbox shows the escalation and the **SMS log of everyone** (quiet hours: SMS after 22:00 wait until 08:00 unless it is cover for today/tomorrow).
 
 ## If something goes wrong
 
