@@ -4,6 +4,12 @@ Everything runs on this computer: **PostgreSQL 18** (open-source database) + the
 
 Already done on this PC (1 Nov 2026): Node.js 26 and PostgreSQL 18 are installed, PostgreSQL runs as a Windows service (starts with the computer), `.env.local` holds the two database logins, and the demo database is loaded.
 
+## How we work now (since 12 Nov 2026)
+
+We work on this computer only (http://localhost:3000). Tested work is pushed to GitHub, but the public site
+(shiftlex.netlify.app) is **not** updated: every commit message carries `[skip netlify]`, which tells Netlify to skip it.
+The public site stays as it was on 12 Nov until we decide to deploy again; the first push without that mark deploys everything.
+
 ## Start the website
 
 In VS Code: **File → Open Folder** → the `shiftlex` folder → **Terminal → New Terminal**, then:
