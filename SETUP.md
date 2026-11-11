@@ -21,11 +21,13 @@ Open **http://localhost:3000** → the Log in page. Click a demo account (passwo
 | `npm run dev` | Starts the website |
 | `npm test` | Runs all automatic tests (41): rotation, security, the Labour Code rules engine and both step 4 stories. All should be green |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
-| `npm run db:reset:demo` | The same, but **without** the private files: the fictional demo exactly as it is online. Use before the defence |
+| `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
 
 ## Private data (the `local/` folder)
 
-Real names must never be in GitHub or on the public site (thesis rule: all demo data is anonymised). Anything real goes in `local/*.sql`: the folder is **git-ignored**, so it stays on this computer only. `npm run db:reset` loads those files after the demo data. Today it holds `local/branch-a.sql` (real first names and the real name of branch A).
+Anything real that people have **not** agreed to publish goes in `local/*.sql`: the folder is **git-ignored**, so it stays on this computer only. `npm run db:reset` loads those files after the demo data. It is empty today.
+
+Branch A (**Molas Grill LT**) shows the real first names of its staff: the restaurant and the people agreed (12 Nov 2026), and the names are part of the demo data (migration `20261112120000_branch_a_names`). Branches B and C, all surnames, phone numbers, company names and codes are fictional.
 
 ## On a new computer
 

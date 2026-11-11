@@ -11,7 +11,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <footer className="mt-auto border-t border-[#DCE3DF]">
           <div className="mx-auto flex max-w-[1200px] flex-wrap justify-between gap-2 px-4 py-4 text-xs text-[#6B7872] sm:px-8">
-            <span>ShiftLex · bachelor thesis, Vilnius University Kaunas Faculty, 2026 · demo data is fictional</span>
+            <span>ShiftLex · bachelor thesis, Vilnius University Kaunas Faculty, 2026 · demo data: branch A first names used with permission, everything else fictional</span>
             <Link href="/rules" className="hover:text-[#0B6B5E]">Labour Code rules</Link>
           </div>
         </footer>
