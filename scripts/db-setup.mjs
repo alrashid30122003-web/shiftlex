@@ -2,7 +2,7 @@
 // WARNING: it wipes the local `shiftlex` database and starts again from the migrations in netlify/database/migrations.
 // Needs in .env.local: PG_ADMIN_URL (the PostgreSQL admin "postgres") and DATABASE_URL (the website's limited role).
 import pg from 'pg';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 const env = Object.fromEntries(
   readFileSync('.env.local', 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#'))
@@ -33,6 +33,15 @@ const dir = 'netlify/database/migrations';
 for (const file of readdirSync(dir).sort().map((m) => `${dir}/${m}/migration.sql`)) {
   await db.query(readFileSync(file, 'utf8'));
   console.log(`✓ ${file}`);
+}
+
+// 3. private data that must never leave this computer: every .sql file in local/ (git-ignored), e.g. real names.
+//    `npm run db:reset:demo` skips this and gives the fictional demo exactly as it is online.
+if (!process.argv.includes('--demo') && existsSync('local')) {
+  for (const file of readdirSync('local').filter((f) => f.endsWith('.sql')).sort()) {
+    await db.query(readFileSync(`local/${file}`, 'utf8'));
+    console.log(`✓ local/${file} (only on this computer)`);
+  }
 }
 const { rows: [c] } = await db.query(`select (select count(*) from workers)::int as workers, (select count(*) from shifts)::int as shifts, (select count(*) from users)::int - 1 as logins`);
 console.log(`✓ ${c.workers} workers, ${c.shifts} shifts, ${c.logins} logins (password demo-demo)`);

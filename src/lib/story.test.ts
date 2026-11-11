@@ -39,7 +39,7 @@ describe('Jonas → Eglė (branch B, grill, Thu 29 Oct)', () => {
       const [deadline] = await q("select due from deadlines where kind = 'NP-SD2'");
       expect(deadline.due).toBe('2026-11-05');                                // 5 working days after Thu 29
       const ranked = await rankCandidates(q, cover.id);
-      expect(ranked.slice(0, 3).map((c) => [c.full_name, c.tier])).toEqual([['Eglė S.', 1], ['Lukas M.', 2], ['Rūta K.', 3]]);
+      expect(ranked.slice(0, 3).map((c) => [c.code, c.tier])).toEqual([['B-002', 1], ['B-006', 2], ['A-002', 3]]); // Eglė, Lukas, branch A grill
       expect(ranked.slice(0, 3).every((c) => c.problems.length === 0)).toBe(true);
 
       // Asta does nothing. 30 min → reminder SMS; 1 h → the system offers to candidate 1 itself

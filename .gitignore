@@ -44,3 +44,6 @@ next-env.d.ts
 
 # netlify
 .netlify
+
+# private data for this computer only (real names etc.) - never pushed
+/local/
