@@ -41,7 +41,7 @@ export function MovePanel({ shift, workers, checkShifts, letter, monday, publish
       {published && (
         <div className="mt-3">
           <label htmlFor="reason" className="mb-1 block text-xs font-semibold">Reason (the week is published — Art. 115(2) needs one)</label>
-          <input id="reason" name="reason" required className="w-full rounded-lg border border-[#C9D3CE] px-3 py-2 text-sm" placeholder="e.g. Lina asked for an extra shift" />
+          <input id="reason" name="reason" required className="w-full rounded-lg border border-[#C9D3CE] px-3 py-2 text-sm" placeholder="e.g. Laima asked for an extra shift" />
           {notice.map((v, i) => <p key={i} className="mt-1 text-xs font-semibold text-[#7A4B00]">⚠ R12 · {v.message}</p>)}
         </div>
       )}

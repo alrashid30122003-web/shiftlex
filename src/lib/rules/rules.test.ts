@@ -107,30 +107,30 @@ describe('R12 announced 7 days ahead, changes with reason + 2 working days (Art.
     expect(checkPublish(new Date('2026-11-01T12:00:00+02:00'), '2026-11-02')[0].level).toBe('warning');
   });
   it('changing a published week', () => {
-    expect(checkChange('2026-10-28', '2026-10-30', 'Lina asked', true)).toEqual([]);        // Wed for Fri: Wed + Thu = 2 working days
+    expect(checkChange('2026-10-28', '2026-10-30', 'Laima asked', true)).toEqual([]);        // Wed for Fri: Wed + Thu = 2 working days
     expect(checkChange('2026-10-28', '2026-10-30', '', true).map((x) => x.level)).toEqual(['error']);
     expect(checkChange('2026-10-28', '2026-10-29', 'x', true).map((x) => x.level)).toEqual(['warning']);
     expect(checkChange('2026-10-28', '2026-10-29', '', false)).toEqual([]);                   // drafts change freely
   });
 });
 
-describe('the demo story: Paulius’s Friday to Lina (branch B, potato fryer, week 44)', () => {
-  const week44 = weekShifts([{ id: 'Lina', station_id: 'FR', pair_slot: 1 }, { id: 'Paulius', station_id: 'FR', pair_slot: 2 }], '2026-10-26')
+describe('the demo story: Paulius’s Friday to Laima (branch B, potato fryer, week 44)', () => {
+  const week44 = weekShifts([{ id: 'Laima', station_id: 'FR', pair_slot: 1 }, { id: 'Paulius', station_id: 'FR', pair_slot: 2 }], '2026-10-26')
     .map((s) => ({ ...sh(s.worker_id, s.day, '10:00', '22:00', 'planned', s.rate), station_id: s.station_id }));
   const range = { from: '2026-10-26', to: '2026-11-01' };
 
   it('the generated week 44 passes every rule', () => {
     expect(checkAll(week44, range)).toEqual([]);
   });
-  it('moving Friday 30 to Lina turns red: 60 h in 7 days, Art. 115(3)', () => {
-    const r = tryMove(week44, 'Paulius-2026-10-30', 'Lina', range);
+  it('moving Friday 30 to Laima turns red: 60 h in 7 days, Art. 115(3)', () => {
+    const r = tryMove(week44, 'Paulius-2026-10-30', 'Laima', range);
     expect(r.map((x) => x.rule)).toEqual(['R2']);
     expect(r[0].message).toContain('Art. 115(3)');
   });
-  it('the suggested swap is Lina’s Wednesday to Paulius, and then everything is green', () => {
-    const give = suggestSwap(week44, 'Paulius-2026-10-30', 'Lina', '2026-10-28');
+  it('the suggested swap is Laima’s Wednesday to Paulius, and then everything is green', () => {
+    const give = suggestSwap(week44, 'Paulius-2026-10-30', 'Laima', '2026-10-28');
     expect(give?.day).toBe('2026-10-28');
-    const swapped = week44.map((s) => (s.id === 'Paulius-2026-10-30' ? { ...s, worker_id: 'Lina' } : s.id === give!.id ? { ...s, worker_id: 'Paulius' } : s));
+    const swapped = week44.map((s) => (s.id === 'Paulius-2026-10-30' ? { ...s, worker_id: 'Laima' } : s.id === give!.id ? { ...s, worker_id: 'Paulius' } : s));
     expect(checkAll(swapped, range)).toEqual([]);
   });
 });

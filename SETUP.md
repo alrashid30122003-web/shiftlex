@@ -76,9 +76,9 @@ Afterwards run `npm run db:reset` to get the clean demo back.
 |---|---|
 | Asta → **Schedule** (week 44) | Green line "✓ Every worker passes R1–R8 and R10–R12 this week" |
 | Click **Paulius D.'s Friday 30** cell | Panel "Move a shift · Paulius D. · Fri 30". Every worker is listed with the result of the rules check, same station first |
-| Look at **Lina V.** | Red **R2** "60 h planned in 7 days (Sat 24 – Fri 30), limit 52 h (Art. 115(3))" — and no Move button |
+| Look at **Laima V.** | Red **R2** "60 h planned in 7 days (Sat 24 – Fri 30), limit 52 h (Art. 115(3))" — and no Move button |
 | Jonas P. | Red R2 too (he already has Mon–Thu). Had he reported sick (step 4), he would show "sick or on leave — not offered" |
-| Type a reason, click **Swap: Paulius D. works Lina V.'s Wed 28** | "Swap saved … All rules pass" + amber R12 warning (Wednesday is today: 0 working days' notice, needs the worker's agreement). The grid stays green; Lina works Fri, Paulius Wed |
+| Type a reason, click **Swap: Paulius D. works Laima V.'s Wed 28** | "Swap saved … All rules pass" + amber R12 warning (Wednesday is today: 0 working days' notice, needs the worker's agreement). The grid stays green; Laima works Fri, Paulius Wed |
 | Week 45 → Generate → Publish | Amber "Warnings this week · R12 … announced 1 days ahead, at least 7" |
 
 `npm run db:reset` afterwards to start the demo again.
@@ -153,6 +153,6 @@ Afterwards run `npm run db:reset` to get the clean demo back.
 
 **Tests (`npm test`)**
 - `lib/rotation.test.ts` (8): Thursday moves, each station covered exactly once a day, 42 h average, holidays 2×.
-- `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Lina red, swap → green).
+- `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
 - `lib/story.test.ts` (3): story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.
