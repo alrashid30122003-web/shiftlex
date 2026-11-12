@@ -25,7 +25,7 @@ Open **http://localhost:3000** → the Log in page. Click a demo account (passwo
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (41): rotation, security, the Labour Code rules engine and both step 4 stories. All should be green |
+| `npm test` | Runs all automatic tests (55): rotation, rules engine, security, both step 4 stories, the timesheet and the month-end close. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -114,6 +114,25 @@ Afterwards run `npm run db:reset` to get the clean demo back.
 
 **Also try:** +6 h with an open shift → "GM told"; Lina (general manager) → Inbox shows the escalation and the **SMS log of everyone** (quiet hours: SMS after 22:00 wait until 08:00 unless it is cover for today/tomorrow).
 
+## Check: step 5, part 1 (month end: "October closes and the Excel opens")
+
+For the full picture do the two step 4 stories first (Jonas → Eglė, and branch C borrowing Paulius). Then:
+
+| Click | You should see |
+|---|---|
+| **Asta R.** → **Month end** (top menu) | October 2026, one line per worker: hours 1×, hours 2×, lent hours, sick days (employer / Sodra), total, average per week. Jonas: 36 h + 1 sick day (employer). Eglė: 24 h + 12 h at 2×. Paulius: 24 h + 12 lent → C |
+| Below the table | "Sick days · NP-SD2 for Sodra": Jonas, Thu 29, notice due Thu 5 Nov. "Lending between companies": Paulius, 12 h at 2× in C-FR |
+| The Close box | "Can be closed from Sat 31, the last day of the month. Today is Wed 28." The Close button is grey |
+| **Demo clock +1 day** three times | "Clock is now Sat 31 Oct 08:00." The Close button turns green |
+| **Close October 2026** | "October 2026 · Branch B is closed. 4 documents were made and sent to accountant@demo.shiftlex.lt (test mode…)". Badge "Closed 31 Oct · Asta R." |
+| **Download** next to "Payroll hours by type (Excel)" | An .xlsx file. It opens in Excel: sheet *Valandos* (hours by type, totals as formulas), *NP-SD2*, *Paskolintos valandos*, *Info*. No money anywhere |
+| **Download** the timesheet, the NP-SD2 list, the lending act | Three PDFs in Lithuanian (žiniaraštis; NP-SD2 pranešimų sąrašas; suteiktų darbo valandų aktas B → C) with signature lines |
+| **Schedule** → move or change an October shift (from 31 Oct on) → back to **Month end** | Amber box "Corrections after closing (1)" with what changed and who did it. The stored documents stay as they were |
+| **Tomas G.** (Manager C) → **Month end** | His own (open) October, and under "Documents from other branches" the lending act B → C. He cannot open branch B's timesheet |
+| **Lina** (General manager) → **Inbox** | "October 2026 · Branch B closed". On Month end she can open A, B and C |
+
+Still to come in step 5: requests with PDF, the deadlines list, the document vault.
+
 ## If something goes wrong
 
 - `npm` is "not recognized" → close and reopen VS Code (it reads the new PATH), or restart the computer.
@@ -151,8 +170,18 @@ Afterwards run `npm run db:reset` to get the clean demo back.
 - Privacy between branches: a manager sees other branches' people only through `other_branch_candidates()` (name, code, station) and `candidate_shifts()` (shift times) — enough for the Labour Code check, nothing more. A lent worker becomes visible to the receiving branch's manager.
 - Every worker can log in as `<code>@demo.shiftlex.lt` (e.g. b-001@…), password demo-demo.
 
+**Step 5, part 1 — month end**
+- Database (migration `20261112170000_month_end`): `month_closes` (who closed which month, with the timesheet as it was), `documents` (the generated files are stored in the database, protected by the same row-level security), `corrections` (a trigger writes down every shift change in a month that is already closed). The website's role may add documents and closes but never change or delete them.
+- `src/lib/timesheet.ts` (pure, tested): one line per worker — hours at 1×, 2×, 1.5×, lent hours, sick days split employer (first 2 days of a sick period) / Sodra (from day 3), leave days, total, average per week with the R4 check (≤ 48 h, Art. 114(1), 119(3)). Hours only, never money.
+- `src/lib/documents.ts`: the files. PDFs in Lithuanian with pdf-lib and the DejaVu Sans font (all Lithuanian letters): *darbo laiko apskaitos žiniaraštis*, *NP-SD2 pranešimų sąrašas*, *suteiktų darbo valandų aktas* (one per company that received hours). Excel with exceljs: hours by type with totals as formulas, NP-SD2, lent hours.
+- `src/lib/month.ts`: loads the month for a branch and closes it — allowed from the last day of the month, once; stores the files; records that they went to the accountant (email is in test mode: recorded, not sent); tells the general manager.
+- `src/app/month` (page + Close button), `src/app/documents/[id]` (download; the database decides who may read a file). The receiving branch's manager can read the lending act, nothing else of the other branch.
+- Open questions marked `VERIFY` in the code: how a "sick period" is counted, the official content of NP-SD2, the legal form of the lending act.
+
 **Tests (`npm test`)**
 - `lib/rotation.test.ts` (8): Thursday moves, each station covered exactly once a day, 42 h average, holidays 2×.
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
-- `lib/story.test.ts` (3): story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick.
+- `lib/timesheet.test.ts` (10): the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
+- `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
+- `lib/story.test.ts` (4): story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

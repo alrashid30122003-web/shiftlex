@@ -27,12 +27,14 @@ const working = (s: WorkShift) => s.kind !== 'sick' && s.kind !== 'leave' && s.w
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const dayStart = (day: string) => Date.parse(day + 'T00:00:00Z') / 60000;
 // A shift as [start, end) in minutes; an end at or before the start means it finishes the next day.
-function span(s: WorkShift) {
+type Times = Pick<WorkShift, 'day' | 'start_time' | 'end_time'>;
+function span(s: Times) {
   const start = dayStart(s.day) + minutes(s.start_time);
   const length = (minutes(s.end_time) - minutes(s.start_time) + DAY) % DAY || DAY;
   return { start, end: start + length };
 }
-const hours = (s: WorkShift) => { const { start, end } = span(s); return (end - start) / 60; };
+// Length of a shift in hours (also used by the month-end timesheet).
+export const hours = (s: Times) => { const { start, end } = span(s); return (end - start) / 60; };
 const nightMinutes = (s: WorkShift) => {
   const { start, end } = span(s);
   let total = 0;

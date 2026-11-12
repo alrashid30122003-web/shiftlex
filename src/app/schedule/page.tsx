@@ -103,7 +103,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
           <span className="font-semibold">Demo clock: {clock}</span>
           <span className="text-xs text-[#4B5A53]">moving it runs the escalation timers (in real use: the real time)</span>
-          {([[30, '+30 min'], [60, '+1 h'], [360, '+6 h']] as const).map(([m, label]) => (
+          {([[30, '+30 min'], [60, '+1 h'], [360, '+6 h'], [1440, '+1 day']] as const).map(([m, label]) => (
             <button key={label} formAction={moveClock.bind(null, m)} className="rounded-md border border-[#C9D3CE] px-2.5 py-1 text-xs font-semibold hover:border-[#0B6B5E]">{label}</button>
           ))}
         </form>

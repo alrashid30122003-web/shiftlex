@@ -9,6 +9,8 @@ for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
 }
 const { asUser } = await import('./db');
 const { SYSTEM_USER, rankCandidates, runEscalation, sendNextOffer, sendOffer, approveOffer } = await import('./cover');
+const { closeMonth } = await import('./month');
+const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
 
 // switch the person the database thinks is asking (as the website does at the start of each request)
@@ -120,3 +122,66 @@ describe('who may do what', () => {
     });
   });
 });
+
+describe('Month end: October closes (branch B)', () => {
+  it('after both stories Asta closes October: 4 documents, the Excel opens, later changes are corrections', async () => {
+    await story(async (q) => {
+      // story 1: Jonas sick on Thursday, Eglė covers at 2×
+      await as(q, 'b-001@demo.shiftlex.lt');
+      const openB = (await q('select report_sick($1) as id', [await shiftOf(q, 'B-001', '2026-10-29')]))[0].id;
+      const asta = await as(q, 'asta@demo.shiftlex.lt');
+      const [coverB] = await q('select id from covers where open_shift_id = $1', [openB]);
+      const egle = (await rankCandidates(q, coverB.id)).find((c) => c.code === 'B-002')!;
+      await sendOffer(q, coverB.id, egle.id, { userId: asta, role: 'manager' });
+      await as(q, 'egle@demo.shiftlex.lt');
+      await q('select answer_offer((select id from offers where status = $1), true)', ['pending']);
+      // story 2: branch C borrows Paulius for Thursday at 2×
+      await as(q, 'c-003@demo.shiftlex.lt');
+      const openC = (await q('select report_sick($1) as id', [await shiftOf(q, 'C-003', '2026-10-29')]))[0].id;
+      const tomas = await as(q, 'tomas@demo.shiftlex.lt');
+      const [coverC] = await q('select id from covers where open_shift_id = $1', [openC]);
+      const paulius = (await rankCandidates(q, coverC.id)).find((c) => c.code === 'B-004')!;
+      await sendOffer(q, coverC.id, paulius.id, { userId: tomas, role: 'manager' });
+      await q("select set_config('app.user_id', $1, true)", [asta]);
+      await approveOffer(q, (await q("select id from offers where status = 'awaiting_approval'"))[0].id, true, { userId: asta, role: 'manager' });
+      await as(q, 'b-004@demo.shiftlex.lt');
+      await q('select answer_offer((select id from offers where status = $1), true)', ['pending']);
+
+      // Wed 28 Oct: too early to close
+      await q("select set_config('app.user_id', $1, true)", [asta]);
+      const who = { userId: asta, name: 'Asta R.' };
+      expect(await closeMonth(q, who, 'B', '2026-10')).toContain('can be closed from 2026-10-31');
+
+      // Sat 31 Oct 18:00: Asta closes October
+      await clock(q, 3 * 24 * 60 + 10 * 60);
+      expect(await closeMonth(q, who, 'B', '2026-10')).toContain('is closed. 4 documents were made and sent to accountant@demo.shiftlex.lt');
+      expect(await closeMonth(q, who, 'B', '2026-10')).toContain('already closed');
+      const docs = await q("select kind, filename, mime, content from documents where month = '2026-10-01' order by kind");
+      expect(docs.map((d) => d.kind)).toEqual(['lending-act', 'np-sd2', 'payroll', 'timesheet']);
+      expect(docs.filter((d) => d.mime === 'application/pdf').every((d) => d.content.subarray(0, 5).toString() === '%PDF-')).toBe(true);
+
+      // the Excel opens and has the story in it: hours by type, never money
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(docs.find((d) => d.kind === 'payroll')!.content);
+      const hours = wb.getWorksheet('Valandos')!;
+      const rowOf = (code: string) => { let found: unknown[] = []; hours.eachRow((r) => { if (r.getCell(1).value === code) found = r.values as unknown[]; }); return found.slice(1); };
+      //                         code     name          station         1×  2×  1.5× lent to   sickE sickS leave total
+      expect(rowOf('B-001').slice(0, 12)).toEqual(['B-001', 'Jonas P.', 'Grill', 36, 0, 0, 0, '', 1, 0, 0, 36]);
+      expect(rowOf('B-002').slice(0, 12)).toEqual(['B-002', 'Eglė S.', 'Grill', 24, 12, 0, 0, '', 0, 0, 0, 36]);
+      expect(rowOf('B-004').slice(0, 12)).toEqual(['B-004', 'Paulius D.', 'Potato fryer', 24, 0, 0, 12, 'C', 0, 0, 0, 36]);
+      expect(wb.getWorksheet('NP-SD2')!.getRow(2).getCell(5).value).toBe('2026-11-05');
+
+      // a change after closing is a logged correction; the stored documents stay as they were
+      await q("update shifts set rate = 2 where day = '2026-10-30' and worker_id = (select id from v_workers where code = 'B-006')");
+      const corrections = await q('select what, actor from corrections');
+      expect(corrections).toEqual([{ what: 'B-BU Fri 30 Oct: 1.0× → 2.0×', actor: 'Asta R.' }]);
+
+      // who may read what: Manager C sees only the act about the hours his branch received; the GM was told
+      await q("select set_config('app.user_id', $1, true)", [tomas]);
+      expect((await q('select kind from documents')).map((d) => d.kind)).toEqual(['lending-act']);
+      await as(q, 'lina@demo.shiftlex.lt');
+      expect(await inbox(q)).toContain('October 2026 · Branch B closed');
+    });
+  });
+});
+
