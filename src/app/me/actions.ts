@@ -6,6 +6,7 @@ import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { addDays } from '@/lib/dates';
 import { checkWorker, type WorkShift } from '@/lib/rules/rules';
+import { oneLine } from '@/lib/rules/messages';
 import { SYSTEM_USER, sendNextOffer } from '@/lib/cover';
 
 const back = (msg: string) => redirect(`/me?msg=${encodeURIComponent(msg)}`);
@@ -37,11 +38,11 @@ export async function answerOffer(offerId: string, accept: boolean) {
           [s.workerId, addDays(o.day, -7), addDays(o.day, 7)]);
         const problems = checkWorker([...mine, { id: 'offer', worker_id: s.workerId, day: o.day, start_time: o.start_time, end_time: o.end_time, kind: 'cover', rate: o.rate }],
           { from: o.day, to: o.day }).filter((v) => v.level === 'error');
-        if (problems.length) return `You cannot take this shift: ${problems.map((v) => `${v.rule} ${v.message}`).join('; ')}`;
+        if (problems.length) return `You cannot take this shift. ${problems.map((v) => oneLine(v)).join(' ')}`;
       }
       const [{ r }] = await q('select answer_offer($1, $2) as r', [offerId, accept]);
       result = r;
-      return r === 'accepted' ? 'Thank you! The shift is yours, paid 2×. Your manager has been told.'
+      return r === 'accepted' ? 'Thank you! The shift is yours, with double pay (2×). Your manager has been told.'
         : r === 'declined' ? 'Declined. That is completely fine — it is never counted against you.'
         : 'Sorry, this offer has expired.';
     });

@@ -42,7 +42,7 @@ export async function addWorker(form: FormData) {
     const citizenship = text(form, 'citizenship') === 'NONEU' ? 'NONEU' : 'EU';
     const permit = citizenship === 'NONEU' ? text(form, 'permit_expires') || null : null;
     if (!fullName) return 'Please enter the worker’s name.';
-    if (citizenship === 'NONEU' && !permit) return 'A non-EU worker needs a residence permit expiry date (Directive 2009/52/EC Art. 4).';
+    if (citizenship === 'NONEU' && !permit) return 'For a worker from outside the EU, fill in the date the residence permit runs out. Employers must check it (Directive 2009/52/EC Art. 4).';
     const p = await place(q, form);
     if ('error' in p) return p.error!;
     const [w] = await q(
@@ -63,7 +63,7 @@ export async function archiveWorker(form: FormData) {
     const opened = await q(
       `update shifts set worker_id = null, note = $2
        where worker_id = $1 and kind = 'planned' and day > current_date returning id`, [w.id, `Open · ${w.code} archived`]);
-    return `${w.full_name} (${w.code}) archived. ${opened.length} future shifts are now open.`;
+    return `${w.full_name} (${w.code}) archived. ${opened.length} of their future shifts now have nobody on them.`;
   });
 }
 

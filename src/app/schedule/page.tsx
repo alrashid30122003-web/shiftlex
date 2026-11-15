@@ -3,14 +3,18 @@ export const dynamic = 'force-dynamic';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser, type Query } from '@/lib/db';
 import { Header } from '@/components/Header';
-import { ScheduleGrid, type Shift, type Station, type Worker } from '@/components/ScheduleGrid';
+import { ScheduleGrid, flags, type Shift, type Station, type Worker } from '@/components/ScheduleGrid';
 import { MovePanel } from '@/components/MovePanel';
 import { CoverPanel } from '@/components/CoverPanel';
+import { Help } from '@/components/Help';
+import { Guide } from '@/components/Guide';
+import { RuleCards } from '@/components/RuleCard';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
-import { addDays, dayLabel, isoWeek, mondayOf, weekDays, weekRange } from '@/lib/dates';
-import { RULES, checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
+import { addDays, dayLabel, isoWeek, longDay, mondayOf, weekDays, weekRange } from '@/lib/dates';
+import { W, pay, plain } from '@/lib/words';
+import { checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
 import { addShift, answerLending, generateWeek, moveClock, publishWeek, setClockMode } from './actions';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
@@ -91,62 +95,66 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     <>
       <Header session={s} current="/schedule" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
+        <Guide role={s.role === 'gm' ? 'gm' : 'manager'} />
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="text-[13px] font-medium text-[#4B5A53]">Week {isoWeek(monday)} · {weekRange(monday)} · {branch.name} · {branch.company}</div>
-            <h1 className="text-[28px] font-bold leading-tight tracking-tight">Schedule</h1>
+            <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Schedule</h1><Help topic="schedule" /></div>
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
             {week?.published_at
-              ? <span className="rounded-full bg-[#D7EEDF] px-3 py-1.5 font-semibold text-[#1D6B3E]">Published {when(week.published_at)}</span>
-              : <span className="rounded-full bg-[#EEF1EF] px-3 py-1.5 font-semibold text-[#4B5A53]">{week?.generated_at || shifts.length > 0 ? 'Draft · not published' : 'Not generated'}</span>}
-            {shifts.length > 0 && (open > 0 || gapDays === 0) && <span className={`rounded-full px-3 py-1.5 font-semibold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} open shift${open > 1 ? 's' : ''}` : 'All shifts covered'}</span>}
-            {gapDays > 0 && <span className="rounded-full bg-[#FDECE8] px-3 py-1.5 font-semibold text-[#8F2414]">{gapDays} day{gapDays > 1 ? 's' : ''} with nobody planned</span>}
+              ? <span className="rounded-full bg-[#D7EEDF] px-3 py-1.5 font-semibold text-[#1D6B3E]">{W.Sent} {when(week.published_at)}</span>
+              : <span className="rounded-full bg-[#EEF1EF] px-3 py-1.5 font-semibold text-[#4B5A53]">{week?.generated_at || shifts.length > 0 ? `Draft · ${W.notSent}` : 'Empty week'}</span>}
+            {shifts.length > 0 && (open > 0 || gapDays === 0) && <span className={`rounded-full px-3 py-1.5 font-semibold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} shift${open > 1 ? 's' : ''} with nobody yet` : 'Every shift has someone'}</span>}
+            {gapDays > 0 && <span className="rounded-full bg-[#FDECE8] px-3 py-1.5 font-semibold text-[#8F2414]">{gapDays} gap{gapDays > 1 ? 's' : ''}: too few people planned</span>}
             {sick > 0 && <span className="rounded-full bg-[#FFF1D6] px-3 py-1.5 font-semibold text-[#7A4B00]">{sick} sick</span>}
           </div>
         </div>
 
-        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{params.msg}</p>}
+        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
         <form className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[#C9D3CE] bg-white px-3 py-2 text-sm">
           <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
           {clock.demo ? (
             <>
-              <span className="font-semibold">Demo clock: {clock.label}</span>
-              <span className="text-xs text-[#4B5A53]">frozen for the demo stories · moving it runs the escalation timers</span>
-              {([[30, '+30 min'], [60, '+1 h'], [360, '+6 h'], [1440, '+1 day']] as const).map(([m, label]) => (
-                <button key={label} formAction={moveClock.bind(null, m)} className="rounded-md border border-[#C9D3CE] px-2.5 py-1 text-xs font-semibold hover:border-[#0B6B5E]">{label}</button>
-              ))}
-              <button formAction={setClockMode.bind(null, true)} className="ml-auto rounded-md bg-[#0B6B5E] px-2.5 py-1 text-xs font-semibold text-white">Use the real date</button>
+              <span><b>Demo mode</b> · pretend today is {longDay(today)}, {clock.label.slice(-5)} ·</span>
+              <button formAction={setClockMode.bind(null, true)} className="rounded-md bg-[#0B6B5E] px-3 py-1.5 text-xs font-semibold text-white">Switch to real time</button>
+              <Help topic="clock" />
+              <span className="ml-auto flex flex-wrap items-center gap-2">
+                <span className="text-xs text-[#4B5A53]">Move the pretend clock:</span>
+                {([[30, '+30 min'], [60, '+1 h'], [360, '+6 h'], [1440, '+1 day']] as const).map(([m, label]) => (
+                  <button key={label} formAction={moveClock.bind(null, m)} className="rounded-md border border-[#C9D3CE] px-2.5 py-1 text-xs font-semibold hover:border-[#0B6B5E]">{label}</button>
+                ))}
+              </span>
             </>
           ) : (
             <>
-              <span className="font-semibold">Today: {clock.label}</span>
-              <span className="text-xs text-[#4B5A53]">the real date and time in Lithuania{timerEnabled() ? ' · after a sick report, reminders and offers are sent automatically (checked every minute)' : ''}</span>
-              <button formAction={setClockMode.bind(null, false)} title="Freezes the clock on the demo stories' day (28 Oct 2026) for presenting"
-                className="ml-auto rounded-md border border-[#C9D3CE] px-2.5 py-1 text-xs font-semibold hover:border-[#0B6B5E]">Switch to demo mode</button>
+              <span><b>Today: {clock.label.replace(/ \d\d:\d\d$/, '')}.</b> The site uses the real clock. To see the demo story (week 44, Wed 28 Oct), switch to demo mode.{timerEnabled() ? ' Reminders after a sick report are sent by themselves.' : ''}</span>
+              <Help topic="clock" />
+              <button formAction={setClockMode.bind(null, false)} className="ml-auto rounded-md border-[1.5px] border-[#0B6B5E] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B6B5E] hover:bg-[#E2F2EE]">Switch to demo mode</button>
             </>
           )}
         </form>
 
-        {approvals.length > 0 && (
-          <form className="mb-4 rounded-lg border-[1.5px] border-[#1F4489] bg-[#F3F7FE] px-4 py-3 text-sm">
-            <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
-            <div className="mb-1 font-semibold text-[#1F4489]">Lending requests for your people (between companies — your approval is needed)</div>
-            {approvals.map((a) => (
-              <div key={a.id} className="flex flex-wrap items-center gap-2 py-1">
-                <span><b>{a.full_name}</b> {a.code} → {a.zone} · {dayLabel(a.day)} · paid {a.rate}× · hours go on the lending act</span>
-                <button formAction={answerLending.bind(null, a.id, true)} className="rounded-md bg-[#1F4489] px-3 py-1 text-xs font-semibold text-white">Approve</button>
-                <button formAction={answerLending.bind(null, a.id, false)} className="rounded-md border border-[#1F4489] px-3 py-1 text-xs font-semibold text-[#1F4489]">Refuse</button>
-              </div>
-            ))}
-          </form>
-        )}
+        <form className={`mb-4 rounded-lg px-4 py-2.5 text-sm ${approvals.length ? 'border-[1.5px] border-[#1F4489] bg-[#F3F7FE]' : 'border border-[#DCE3DF] bg-white'}`}>
+          <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
+          <div className="flex flex-wrap items-center">
+            <span className={`font-semibold ${approvals.length ? 'text-[#1F4489]' : ''}`}>Requests</span><Help topic="requests" />
+            <span className="ml-3 text-[#4B5A53]">{approvals.length === 0 ? 'No requests waiting.' : 'Another restaurant asks to borrow one of your people. Nothing happens until you answer.'}</span>
+          </div>
+          {approvals.map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center gap-2 py-1">
+              <span><b>{a.full_name}</b> {a.code} → {a.zone} · {dayLabel(a.day)} · {pay(a.rate)} · the hours go on the month-end paper between the two companies</span>
+              <button formAction={answerLending.bind(null, a.id, true)} className="rounded-md bg-[#1F4489] px-3 py-1 text-xs font-semibold text-white">Approve</button>
+              <button formAction={answerLending.bind(null, a.id, false)} className="rounded-md border border-[#1F4489] px-3 py-1 text-xs font-semibold text-[#1F4489]">Refuse</button>
+            </div>
+          ))}
+        </form>
 
         {away.length > 0 && (
           <div className="mb-4 rounded-lg border border-[#DCE3DF] bg-white px-4 py-3 text-sm">
             <div className="mb-1 font-semibold">While you were away — done automatically</div>
-            {away.map((e) => <div key={e.id}><span className="font-mono text-xs text-[#4B5A53]">{when(e.at)}</span> {e.what}</div>)}
+            {away.map((e) => <div key={e.id}><span className="font-mono text-xs text-[#4B5A53]">{when(e.at)}</span> {plain(e.what)}</div>)}
           </div>
         )}
 
@@ -172,7 +180,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               {(week?.generated_at || shifts.length > 0) && (
                 <form action={publishWeek}>
                   <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
-                  <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Publish week {isoWeek(monday)}</button>
+                  <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Send week {isoWeek(monday)} to workers</button>
                 </form>
               )}
             </div>
@@ -183,29 +191,26 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           <div className="mb-4 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-2.5 text-sm text-[#8F2414]">
             <div className="font-semibold">Too few people planned at {gaps.length === 1 ? 'one station' : `${gaps.length} stations`} on some days</div>
             {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code} (needs {g.st.headcount ?? 1}): {g.days.map((d) => `${dayLabel(d)} ${planned(g.st, d)}/${g.st.headcount ?? 1}`).join(', ')}</div>)}
-            <div className="mt-1 text-xs">Give someone that station and a pattern whose days fit (Staff page) and generate again — or click a rest day to add a shift by hand.</div>
+            <div className="mt-1 text-xs">Give someone that station and a pattern whose days fit (Staff page) and generate again — or click a day off to add a shift by hand.</div>
           </div>
         )}
 
         {shifts.length > 0 && (
-          violations.length === 0
-            ? <p className="mb-4 rounded-lg border border-[#B9DEC6] bg-[#EEF8F1] px-4 py-2.5 text-sm font-semibold text-[#1D6B3E]">✓ Every worker passes R1–R8 and R10–R12 this week (R4, the average over the accounting period, is checked at month end).</p>
-            : <div className={`mb-4 rounded-lg border px-4 py-2.5 text-sm ${errors.length ? 'border-[#E8B4A8] bg-[#FDF3F0]' : 'border-[#EBD3AE] bg-[#FFF8EC]'}`}>
-                <div className={`font-semibold ${errors.length ? 'text-[#8F2414]' : 'text-[#7A4B00]'}`}>{errors.length ? `${errors.length} Labour Code problem${errors.length > 1 ? 's' : ''} this week` : 'Warnings this week'}</div>
-                <ul className="mt-1 space-y-0.5">
-                  {violations.map((v, i) => (
-                    <li key={i} className={v.level === 'error' ? 'text-[#8F2414]' : 'text-[#7A4B00]'}>
-                      <b>{v.rule}</b> {RULES[v.rule].title}{v.worker_id ? <> · <b>{who(v.worker_id)?.full_name ?? 'worker'}</b> {who(v.worker_id)?.code}</> : ''}: {v.message}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+          <section className="mb-4">
+            <div className="mb-2 flex flex-wrap items-center">
+              <h2 className="font-bold">Warnings</h2><Help topic="warnings" />
+              {violations.length > 0 && <span className={`ml-3 text-sm font-semibold ${errors.length ? 'text-[#8F2414]' : 'text-[#7A4B00]'}`}>{errors.length ? `${errors.length} law problem${errors.length > 1 ? 's' : ''} to fix this week` : 'Nothing to fix — for your information'}</span>}
+            </div>
+            {violations.length === 0
+              ? <p className="rounded-lg border border-[#B9DEC6] bg-[#EEF8F1] px-4 py-2.5 text-sm font-semibold text-[#1D6B3E]">✓ No warnings this week — the schedule follows all rules. <span className="font-normal">The average over the month is checked at Month end.</span></p>
+              : <RuleCards anchors violations={violations} week={isoWeek(monday)} name={(id) => { const w = who(id); return w ? `${w.full_name} ${w.code}` : undefined; }} />}
+          </section>
         )}
 
         {shifts.length === 0 && !week?.published_at && (
           <form action={generateWeek} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border-[1.5px] border-dashed border-[#0B6B5E] bg-white px-4 py-3 text-sm">
             <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
-            <span><b>Week {isoWeek(monday)} has no shifts yet.</b> Fill it from each person’s work pattern, check it, change single days by hand, then publish.</span>
+            <span><b>Week {isoWeek(monday)} has no shifts yet.</b> Fill it from each person’s work pattern, check it, change single days by hand, then send it to workers.</span>
             <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Generate week {isoWeek(monday)}</button>
           </form>
         )}
@@ -225,19 +230,19 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </label>
             <label className="text-xs font-semibold">Start<input name="start" type="time" required defaultValue={branch.open_time} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
             <label className="text-xs font-semibold">End<input name="end" type="time" required defaultValue={branch.close_time} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
-            {week?.published_at && <label className="text-xs font-semibold">Reason (published week)<input name="reason" required className="mt-0.5 block w-64 rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" placeholder="e.g. extra cook for a big booking" /></label>}
+            {week?.published_at && <label className="text-xs font-semibold">Reason (this week was already sent to workers)<input name="reason" required className="mt-0.5 block w-64 rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" placeholder="e.g. extra cook for a big booking" /></label>}
             <button formAction={addShift.bind(null, adding.worker.id, adding.day)} className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Add shift</button>
             <a href={`/schedule?branch=${letter}&week=${monday}`} className="py-2 text-sm font-semibold text-[#4B5A53] hover:underline">Cancel</a>
           </form>
         )}
 
-        {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} letter={letter} monday={monday} published={!!week?.published_at} today={today} />}
+        {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} problems={violations.filter((v) => v.level === 'error' && v.worker_id === moving.worker_id && flags(v, moving.day))} letter={letter} monday={monday} published={!!week?.published_at} today={today} />}
 
         <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} violations={violations} selected={moving?.id}
           moveHref={(x) => (x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= today ? `/schedule?branch=${letter}&week=${monday}&move=${x.id}` : null)}
           coverHref={(x) => `/schedule?branch=${letter}&week=${monday}&cover=${x.id}`}
           addHref={(wid, d) => (d >= today ? `/schedule?branch=${letter}&week=${monday}&add=${wid}_${d}` : null)} />
-        <p className="mt-4 text-xs text-[#4B5A53]">Generate fills the week from each person’s work pattern (drawn on the Patterns page); single days can be added, changed or removed by hand. Publish stamps the time it was announced (Art. 115(2)). Every shift is checked by the rules engine over rolling 7-day windows, including the week before and after.</p>
+        <p className="mt-4 text-xs text-[#4B5A53]">Generate fills the week from each person’s work pattern (drawn on the Patterns page). Single days can be added, changed or removed by hand. “Send to workers” records the moment workers were told. Every shift is checked against the law over any 7 days in a row, also across two weeks.</p>
       </main>
     </>
   );

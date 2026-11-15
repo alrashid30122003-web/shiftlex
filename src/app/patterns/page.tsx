@@ -3,6 +3,9 @@ export const dynamic = 'force-dynamic';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
+import { Help } from '@/components/Help';
+import { RuleCards, RuleLine } from '@/components/RuleCard';
+import { plain } from '@/lib/words';
 import { longDay, mondayOf } from '@/lib/dates';
 import { BREAK_RULES, coverage, patternReport, weekdayName, type BreakRule, type Pattern } from '@/lib/rotation';
 import { archivePattern, copyTemplate, saveBranchSettings, savePattern } from './actions';
@@ -67,16 +70,16 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       <Header session={s} current="/patterns" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
         <div className="text-[13px] font-medium text-[#4B5A53]">{branch.name} · every restaurant draws its own schedule</div>
-        <h1 className="mb-5 text-[28px] font-bold leading-tight tracking-tight">Work patterns</h1>
+        <div className="mb-5 flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Work patterns</h1><Help topic="patterns" /></div>
         {s.role === 'gm' && (
           <div className="mb-4 flex w-fit gap-1.5 rounded-lg bg-[#EEF1EF] p-1">
             {['A', 'B', 'C'].map((l) => <a key={l} href={`/patterns?branch=${l}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
           </div>
         )}
-        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{params.msg}</p>}
+        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
         <p className="mb-4 max-w-[900px] text-sm text-[#4B5A53]">
-          A pattern is a cycle of 1–6 weeks. Each day is a rest day or a shift with its own times. On the Staff page every worker gets a pattern
+          A pattern is a cycle of 1–6 weeks. Each day is a day off or a shift with its own times. On the Staff page every worker gets a pattern
           and the week of the cycle they start in — for a pair, the same pattern with one person in week 1 and the partner in week 2.
           Then <b>Generate</b> on the Schedule page fills the weeks. Every pattern is checked against the Labour Code here, before anybody follows it.
         </p>
@@ -91,7 +94,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
           </label>
           <label className="flex items-center gap-2"><input type="checkbox" name="closed" defaultChecked={branch.closed_on_holidays} /> Closed on public holidays</label>
           <button className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Save</button>
-          <span className="text-xs text-[#6B7872]">Breaks are not working time (Art. 122(1)); hours, Labour Code checks and the timesheet count without them.</span>
+          <span className="text-xs text-[#6B7872]">Unpaid breaks are not working time. Hours, law checks and the timesheet are counted without them. (Labour Code Art. 122(1))</span>
         </form>
 
         {showForm && (
@@ -107,7 +110,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
               </div>
               <a href={base} className="text-sm font-semibold text-[#4B5A53] hover:underline">Cancel</a>
             </div>
-            <p className="mt-3 text-xs text-[#4B5A53]">For each day give a start and an end time (an end before the start means the shift ends the next morning). Leave both empty for a rest day.</p>
+            <p className="mt-3 text-xs text-[#4B5A53]">For each day give a start and an end time (an end before the start means the shift ends the next morning). Leave both empty for a day off.</p>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[760px] table-fixed text-xs">
                 <thead><tr className="text-[#4B5A53]"><th className="w-16" />{WEEKDAYS.map((d) => <th key={d} className="pb-1 font-semibold">{weekdayName(d)}</th>)}</tr></thead>
@@ -161,8 +164,8 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
                 </div>
                 <PatternGrid p={p} perWeek={r.perWeek} />
                 {r.problems.length === 0
-                  ? <p className="mt-2 text-xs font-semibold text-[#1D6B3E]">✓ Legal for one person following it (R1–R8, R10–R11, every 7-day window)</p>
-                  : <ul className="mt-2 space-y-0.5 text-xs">{r.problems.map((v) => <li key={v.rule} className={v.level === 'error' ? 'font-semibold text-[#8F2414]' : 'text-[#7A4B00]'}><b>{v.rule}</b> {v.message}</li>)}</ul>}
+                  ? <p className="mt-2 text-xs font-semibold text-[#1D6B3E]">✓ Follows the law for one person working it: shift length, hours and days off in any 7 days, rest between shifts. <span className="font-normal text-[#6B7872]">Rules R1–R8, R10–R11</span></p>
+                  : <RuleCards violations={r.problems} className="mt-2 grid gap-2" />}
                 {gaps.map((g) => <p key={g.st} className="mt-1 text-xs text-[#8F2414]">{g.st}: nobody on {g.days.map((d, w) => (d.length ? `week ${w + 1} ${d.join(', ')}` : '')).filter(Boolean).join('; ')} — give a partner the other start week</p>)}
               </section>
             );
@@ -182,9 +185,9 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
                   <button formAction={copyTemplate.bind(null, p.id)} className="shrink-0 rounded-md border border-[#0B6B5E] px-2.5 py-1 text-xs font-semibold text-[#0B6B5E]">Copy to {branch.name}</button>
                 </div>
                 <PatternGrid p={p} perWeek={r.perWeek} />
-                <p className={`mt-2 text-xs ${r.problems.some((v) => v.level === 'error') ? 'font-semibold text-[#8F2414]' : 'text-[#1D6B3E]'}`}>
-                  {r.problems.length === 0 ? '✓ Legal' : r.problems.map((v) => `${v.rule}: ${v.message}`).join(' · ')}
-                </p>
+                {r.problems.length === 0
+                  ? <p className="mt-2 text-xs text-[#1D6B3E]">✓ Follows the law</p>
+                  : <ul className="mt-2 space-y-1">{r.problems.map((v, i) => <li key={i}><RuleLine v={v} /></li>)}</ul>}
               </form>
             );
           })}

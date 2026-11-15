@@ -7,6 +7,7 @@ import { breakMinutes, generateWeek as fromPatterns, type Pattern, type PatternW
 import { getClock, setClockMode as switchClock } from '@/lib/clock';
 import { HOLIDAYS, addDays, dayLabel, isoWeek, mondayOf } from '@/lib/dates';
 import { checkChange, checkWorker, type WorkShift } from '@/lib/rules/rules';
+import { oneLine } from '@/lib/rules/messages';
 import { publishWeek as publish } from '@/lib/publish';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
@@ -38,7 +39,7 @@ async function onWeek(form: FormData, work: (q: Query, w: Week) => Promise<strin
 // so pressing twice is harmless and changes made by hand stay.
 export async function generateWeek(form: FormData) {
   await onWeek(form, async (q, { monday, branchId, week }) => {
-    if (week?.published_at) return 'This week is already published. Changes now need a reason and 2 working days’ notice (Art. 115(2)).';
+    if (week?.published_at) return 'This week was already sent to workers. To change it now, click a shift and give a reason.';
     const [branch] = await q('select break_rule, closed_on_holidays from branches where id = $1', [branchId]);
     const workers = await q<PatternWorker>("select id, station_id, pattern_id, pattern_week from workers where branch_id = $1 and status = 'active'", [branchId]);
     const patterns = await q<Pattern>('select id, name, weeks, days, anchor::text as anchor from patterns where branch_id = $1', [branchId]);
@@ -75,8 +76,8 @@ function judge(today: string, after: WorkShift[], workerIds: string[], day: stri
   const errors = workerIds.flatMap((w) => checkWorker(after.filter((s) => s.worker_id === w), around)).filter((v) => v.level === 'error');
   const change = checkChange(today, day, reason, published);
   const refuse = [...errors, ...change.filter((v) => v.level === 'error')];
-  return { refuse: refuse.length ? `Not moved — ${refuse.map((v) => `${v.rule}: ${v.message}`).join('; ')}` : null,
-           warn: change.filter((v) => v.level === 'warning').map((v) => ` ⚠ R12: ${v.message}.`).join('') };
+  return { refuse: refuse.length ? `Not moved. ${refuse.map((v) => oneLine(v)).join(' ')}` : null,
+           warn: change.filter((v) => v.level === 'warning').map((v) => ` Note: ${oneLine(v)}`).join('') };
 }
 
 // Move one shift to worker `to` — only if the rules engine says it is lawful. (`to` is bound to the button.)
@@ -95,7 +96,7 @@ export async function moveShift(to: string, form: FormData) {
     const { refuse, warn } = judge(today, after, [to], shift.day, reason, !!week?.published_at);
     if (refuse) return refuse;
     await q('update shifts set worker_id = $1, note = $2 where id = $3', [to, `Moved from ${shift.worker}${reason ? ': ' + reason : ''}`, shiftId]);
-    return `${dayLabel(shift.day)}: shift moved from ${shift.worker} to ${target.full_name}. All rules pass.${warn}`;
+    return `${dayLabel(shift.day)}: shift moved from ${shift.worker} to ${target.full_name}. It follows all rules.${warn}`;
   });
 }
 
@@ -115,7 +116,7 @@ export async function swapShifts(to: string, giveId: string, form: FormData) {
     const note = (from: string) => `Swapped with ${from}${reason ? ': ' + reason : ''}`;
     await q('update shifts set worker_id = $1, note = $2 where id = $3', [to, note(shift.worker), shift.id]);
     await q('update shifts set worker_id = $1, note = $2 where id = $3', [shift.worker_id, note(give.worker), give.id]);
-    return `Swap saved: ${give.worker} works ${dayLabel(shift.day)}, ${shift.worker} works ${dayLabel(give.day)}. All rules pass.${first.warn}${second.warn}`;
+    return `Swap saved: ${give.worker} works ${dayLabel(shift.day)}, ${shift.worker} works ${dayLabel(give.day)}. It follows all rules.${first.warn}${second.warn}`;
   });
 }
 
@@ -125,7 +126,7 @@ export async function swapShifts(to: string, giveId: string, form: FormData) {
 export async function markSick(form: FormData) {
   await onWeek(form, async (q) => {
     const [{ open }] = await q('select report_sick($1) as open', [String(form.get('shift'))]);
-    return `Marked sick. The shift is open — find a cover below.|${open}`;
+    return `Marked sick. Nobody is on this shift yet — find a replacement below.|${open}`;
   });
 }
 
@@ -155,7 +156,7 @@ export async function moveClock(minutes: number, form: FormData) {
   await onWeek(form, async (q) => {
     const [moved] = await q(`update settings set demo_now = demo_now + make_interval(mins => $1) where demo_now is not null
                              returning to_char(demo_now at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t`, [minutes]);
-    return moved ? `Clock is now ${moved.t}.` : 'ShiftLex follows the real date and time; the clock cannot be moved.';
+    return moved ? `Clock is now ${moved.t}.` : 'The site uses the real clock, so it cannot be moved. Switch to demo mode first.';
   }, async () => {
     const done = await asUser(SYSTEM_USER, (q) => runEscalation(q));
     return done.length ? ` Automatic: ${done.join(' · ')}`.replace(/\.?$/, '.') : ' Nothing automatic was due.';
@@ -170,8 +171,8 @@ export async function setClockMode(real: boolean, form: FormData) {
   try {
     const c = await asUser(s.userId, (q) => switchClock(q, real));
     msg = c.demo
-      ? `Demo mode: the clock is frozen at ${c.label} and moves only with the buttons. The demo stories are in week 44.`
-      : `ShiftLex now follows the real date: today is ${c.label}. Earlier weeks stay in the schedule as past weeks.`;
+      ? `Demo mode is on: the site pretends it is ${c.label}. The demo story is in week 44.`
+      : `The site now uses the real clock: today is ${c.label}. Earlier weeks stay in the schedule as past weeks.`;
   } catch (e) {
     msg = `Not changed: ${(e as Error).message}`;
   }
@@ -209,7 +210,7 @@ export async function addShift(workerId: string, day: string, form: FormData) {
     // a week that is being built by hand becomes a draft (so it can be published)
     await q(`insert into schedule_weeks (branch_id, week_start, generated_at) values ($1, $2, app_now())
              on conflict (branch_id, week_start) do nothing`, [branchId, mondayOf(day)]);
-    return `${dayLabel(day)}: shift ${start}–${end} added for ${w.full_name}. All rules pass.${warn}`;
+    return `${dayLabel(day)}: shift ${start}–${end} added for ${w.full_name}. It follows all rules.${warn}`;
   });
 }
 
@@ -223,12 +224,12 @@ export async function changeShift(action: 'times' | 'remove' | 'leave', form: Fo
     if (shift.day < today) return 'Shifts in the past cannot be changed.';
     if (shift.kind === 'leave' && action !== 'remove') return 'This day is a leave day. Take the leave away first, then add a shift.';
     const change = checkChange(today, shift.day, reason, !!week?.published_at);
-    if (change.some((v) => v.level === 'error')) return `Not changed — ${change.filter((v) => v.level === 'error').map((v) => `${v.rule}: ${v.message}`).join('; ')}`;
-    const warn = change.filter((v) => v.level === 'warning').map((v) => ` ⚠ R12: ${v.message}.`).join('');
+    if (change.some((v) => v.level === 'error')) return `Not changed. ${change.filter((v) => v.level === 'error').map((v) => oneLine(v)).join(' ')}`;
+    const warn = change.filter((v) => v.level === 'warning').map((v) => ` Note: ${oneLine(v)}`).join('');
     const why = reason ? ': ' + reason : '';
     if (action === 'remove') {
       await q("update shifts set kind = 'cancelled', note = $2 where id = $1", [shiftId, `${shift.kind === 'leave' ? 'Leave taken away' : 'Removed by hand'}${why}`]);
-      if (shift.kind === 'leave') return `${dayLabel(shift.day)}: ${shift.worker}'s leave taken away — a rest day again (kept in the history).${warn}`;
+      if (shift.kind === 'leave') return `${dayLabel(shift.day)}: ${shift.worker}'s leave taken away — a day off again (kept in the history).${warn}`;
       return `${dayLabel(shift.day)}: ${shift.worker}'s shift removed (kept in the history).${warn}`;
     }
     if (action === 'leave') {
@@ -242,6 +243,6 @@ export async function changeShift(action: 'times' | 'remove' | 'leave', form: Fo
     const { refuse } = judge(today, after, [shift.worker_id], shift.day, reason, !!week?.published_at);
     if (refuse) return refuse.replace('Not moved', 'Not changed');
     await q('update shifts set start_time = $2, end_time = $3, break_minutes = $4, note = $5 where id = $1', [shiftId, start, end, breaks, `Times changed${why}`]);
-    return `${dayLabel(shift.day)}: ${shift.worker} now works ${start}–${end}. All rules pass.${warn}`;
+    return `${dayLabel(shift.day)}: ${shift.worker} now works ${start}–${end}. It follows all rules.${warn}`;
   });
 }

@@ -3,6 +3,8 @@
 // A rest day can be clicked to add a shift by hand; a shift to change, move or remove it.
 import { HOLIDAYS, dayLabel, hm } from '@/lib/dates';
 import { hours as worked, type Violation } from '@/lib/rules/rules';
+import { explain } from '@/lib/rules/messages';
+import { W, kindWord, pay, plain } from '@/lib/words';
 
 export type Shift = { id: string; day: string; start_time: string; end_time: string; kind: string; rate: number; note: string | null; station_id: string; station: string; station_code: string; zone: string; worker_id: string | null; worker: string | null; worker_code: string | null; break_minutes?: number };
 export type Worker = { id: string; code: string; full_name: string; station_id: string | null; pattern?: string | null; pattern_week?: number; tag?: string };
@@ -18,7 +20,7 @@ const cellStyle: Record<string, string> = {
 };
 
 // Rolling rules mark every shift in their 7-day window; pair rules (R6, R8) the two shifts; the rest one shift.
-const flags = (v: Violation, day: string) =>
+export const flags = (v: Violation, day: string) =>
   ['R2', 'R3', 'R5', 'R7'].includes(v.rule) ? day >= v.days[0] && day <= v.days[1] : v.days.includes(day);
 
 export function ScheduleGrid({ stations, workers, shifts, branch, days, today, violations = [], moveHref, coverHref, addHref, selected }: {
@@ -52,12 +54,12 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, v
               </div>
               {hasOpen && (
                 <>
-                  <div className="self-center text-sm font-semibold">Open shift <span className="ml-1 font-mono text-xs text-[#4B5A53]">{branch}-{st.code}</span></div>
+                  <div className="self-center text-sm font-semibold">Nobody yet <span className="ml-1 font-mono text-xs text-[#4B5A53]">{branch}-{st.code}</span></div>
                   {days.map((d) => {
                     const o = openOn(st.id, d);
                     const cls = `block min-h-[52px] rounded-lg border px-2 py-1.5 text-xs ${o ? cellStyle.open : 'border-transparent'} ${o && o.id === selected ? 'ring-2 ring-[#0B6B5E]' : ''}`;
                     if (!o) return <div key={d} className={cls} />;
-                    const body = <><b>{hm(o.start_time)}–{hm(o.end_time)}</b><br />{o.note ?? 'needs cover'}{coverHref ? <><br /><u>Find cover →</u></> : ''}</>;
+                    const body = <><b>{hm(o.start_time)}–{hm(o.end_time)}</b><br />{plain(o.note) || 'needs a replacement'}{coverHref ? <><br /><u>{W.findReplacement} →</u></> : ''}</>;
                     return coverHref ? <a key={d} href={coverHref(o)} className={cls}>{body}</a> : <div key={d} className={cls}>{body}</div>;
                   })}
                 </>
@@ -66,8 +68,14 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, v
                 <div key={w.id} className="contents">
                   <div className="self-center text-sm">
                     <span className="font-semibold">{w.full_name}</span> <span className="font-mono text-xs text-[#4B5A53]">{w.code}</span>
-                    <span className="ml-2 rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]" title={w.pattern ? `${w.pattern}, starts in week ${w.pattern_week}` : undefined}>{w.tag ?? (w.pattern ? `wk ${w.pattern_week}` : 'by hand')} · {n(hours(w.id))}h</span>
-                    {problems(w.id).map((v, i) => <span key={i} title={v.message} className="ml-1 rounded-full bg-[#FDECE8] px-2 py-px text-[11px] font-bold text-[#8F2414]">{v.rule}</span>)}
+                    <span className="ml-2 whitespace-nowrap rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]" title={w.pattern ? `${w.pattern}, starts in week ${w.pattern_week}` : undefined}>{w.tag ?? (w.pattern ? `wk ${w.pattern_week}` : 'by hand')} · {n(hours(w.id))}h</span>
+                    {problems(w.id).length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {problems(w.id).map((v) => explain(v)).filter((e, i, all) => all.findIndex((x) => x.chip === e.chip) === i).map((e) => (
+                          <a key={e.key} href={`#rule-${e.key}`} title={`${e.here} Click to see what to do.`} className="whitespace-nowrap rounded-full bg-[#FDECE8] px-2 py-px text-[11px] font-bold text-[#8F2414] hover:underline">{e.chip}</a>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   {days.map((d) => {
                     const s = byWorker(w.id, d);
@@ -75,7 +83,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, v
                     const red = s && s.kind !== 'sick' && problems(w.id).some((v) => flags(v, d));
                     const href = s ? (moveHref ? moveHref(s) : null) : (addHref ? addHref(w.id, d) : null);
                     const cls = `block min-h-[52px] rounded-lg border px-2 py-1.5 text-xs ${red ? 'border-[1.5px] border-[#C2412C] bg-[#FDECE8] text-[#8F2414]' : cellStyle[kind]} ${s && s.id === selected ? 'ring-2 ring-[#0B6B5E]' : ''} ${href ? 'hover:border-[#0B6B5E]' : ''}`;
-                    const body = !s ? 'rest' : s.kind === 'sick' ? <><b>sick</b><br />{s.note}</> : s.kind === 'leave' ? <b>leave</b> : <><b>{hm(s.start_time)}–{hm(s.end_time)}</b>{s.rate > 1 ? <> · {s.rate}×</> : ''}{s.break_minutes ? <span className="block text-[11px] opacity-75">{n(worked(s))} h after break</span> : ''}{s.kind !== 'planned' ? <span className="block">{s.kind}</span> : ''}</>;
+                    const body = !s ? 'day off' : s.kind === 'sick' ? <><b>sick</b><br />{plain(s.note)}</> : s.kind === 'leave' ? <b>leave</b> : <><b>{hm(s.start_time)}–{hm(s.end_time)}</b>{s.break_minutes ? <span className="block text-[11px] opacity-75">{n(worked(s))} h after break</span> : ''}{s.rate > 1 ? <span className="block">{pay(s.rate)}</span> : ''}{kindWord(s.kind) ? <span className="block">{kindWord(s.kind)}</span> : ''}</>;
                     return href
                       ? <a key={d} href={href} title={!s ? 'Add a shift on this day' : s.kind === 'leave' ? 'Take the leave away' : 'Change, move or remove this shift'} className={cls}>{body}</a>
                       : <div key={d} className={cls}>{body}</div>;
@@ -85,6 +93,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, v
             </div>
           );
         })}
+        {stations.length === 0 && <div className="col-span-8 py-6 text-center text-sm text-[#4B5A53]">No stations yet. Add stations and workers on the Staff page, then come back to plan the week.</div>}
         {reserves.length > 0 && (
           <>
             <div className="col-span-8 mt-2 border-t border-[#EEF1EF] pt-2 text-sm font-bold">Not on a station yet <span className="font-normal text-[#4B5A53]">· reserve, no shifts from a pattern</span></div>
@@ -96,7 +105,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, v
       </div>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#4B5A53]">
         <span>Shifts come from each person’s work pattern (wk = the week of the cycle they started in)</span>
-        <span>Blue = public holiday 2×</span><span>Orange = sick</span><span>Dashed green = open shift</span><span>Red = breaks a Labour Code rule</span>{moveHref && <span>Click a shift to change it, a rest day to add one</span>}
+        <span>Blue = public holiday, {W.doublePay}</span><span>Orange = sick</span><span>Dashed green = {W.nobodyYet}</span><span>Red = a law problem — click it to see the fix</span>{moveHref && <span>Click a shift to change it, a day off to add one</span>}
       </div>
     </div>
   );

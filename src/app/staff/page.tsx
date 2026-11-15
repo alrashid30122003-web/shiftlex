@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
+import { Help } from '@/components/Help';
+import { plain } from '@/lib/words';
 import { addStation, addWorker, archiveWorker, changePlace, setHeadcount } from './actions';
 
 // Residence permit of a non-EU worker: renewal window opens 4 months before expiry, urgent under 1 month.
@@ -42,13 +44,13 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       <Header session={s} current="/staff" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
         <div className="text-[13px] font-medium text-[#4B5A53]">{branch.name} · {active.length} active · codes are given automatically and never reused</div>
-        <h1 className="mb-5 text-[28px] font-bold leading-tight tracking-tight">Staff &amp; stations</h1>
+        <div className="mb-5 flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Staff &amp; stations</h1><Help topic="staff" /></div>
         {s.role === 'gm' && (
           <div className="mb-4 flex w-fit gap-1.5 rounded-lg bg-[#EEF1EF] p-1">
             {['A', 'B', 'C'].map((l) => <a key={l} href={`/staff?branch=${l}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
           </div>
         )}
-        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{params.msg}</p>}
+        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
         <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
           <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white">
@@ -93,6 +95,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     </td>
                   </tr>
                 ))}
+                {active.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-[#4B5A53]">No workers yet. Add the first one with the form on the right.</td></tr>}
               </tbody>
             </table>
             {archived.length > 0 && (
@@ -146,6 +149,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     </form>
                   </li>
                 ))}
+                {stations.length === 0 && <li className="text-[#4B5A53]">No stations yet. Add the first one below, for example “GR” and “Grill”.</li>}
               </ul>
               <form action={addStation} className="flex gap-2">
                 <input type="hidden" name="branch" value={letter} />

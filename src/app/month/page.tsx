@@ -3,6 +3,9 @@ export const dynamic = 'force-dynamic';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
+import { Help } from '@/components/Help';
+import { RULE_TEXT, ruleRef } from '@/lib/rules/messages';
+import { W, pay, plain } from '@/lib/words';
 import { dayLabel } from '@/lib/dates';
 import { isMonth, loadMonth, monthLabel } from '@/lib/month';
 import { closeMonthAction, nextDay } from './actions';
@@ -34,14 +37,14 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="text-[13px] font-medium text-[#4B5A53]">Month end · {m.branch.name} · {m.branch.company}</div>
-            <h1 className="text-[28px] font-bold leading-tight tracking-tight">{monthLabel(m.month)}</h1>
+            <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">{monthLabel(m.month)}</h1><Help topic="monthEnd" /></div>
           </div>
           {m.closed
             ? <span className="rounded-full bg-[#D7EEDF] px-3 py-1.5 text-sm font-semibold text-[#1D6B3E]">Closed {when(m.closed.closed_at)} · {m.closed.totals.closedBy}</span>
             : <span className="rounded-full bg-[#EEF1EF] px-3 py-1.5 text-sm font-semibold text-[#4B5A53]">Open · not closed yet</span>}
         </div>
 
-        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{params.msg}</p>}
+        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
         <div className="mb-4 flex flex-wrap items-center gap-3">
           {s.role === 'gm' && (
@@ -60,8 +63,8 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             <thead>
               <tr className="border-b border-[#EEF1EF] text-xs text-[#4B5A53]">
                 <th className="px-4 py-2 text-left font-semibold">Code</th><th className="px-2 py-2 text-left font-semibold">Name</th>
-                <th className={th}>Hours 1×</th><th className={th}>Hours 2×</th><th className={th}>of which night</th><th className={th}>Lent hours</th>
-                <th className={th}>Sick days · employer</th><th className={th}>Sick days · Sodra</th><th className={th}>Leave days</th>
+                <th className={th}>Normal hours</th><th className={th}>Double-pay hours (2×)</th><th className={th}>of which at night</th><th className={th}>Hours lent out</th>
+                <th className={th}>Sick days paid by employer</th><th className={th}>Sick days paid by Sodra</th><th className={th}>Leave days</th>
                 <th className={th}>Total hours</th><th className={`${th} pr-4`}>Avg / week</th>
               </tr>
             </thead>
@@ -78,9 +81,10 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
                   <td className={`${td} text-[#7A4B00]`}>{n(r.sickSodra)}</td>
                   <td className={td}>{n(r.leave)}</td>
                   <td className={`${td} font-semibold`}>{r.total}</td>
-                  <td className={`${td} pr-4 ${r.overAverage ? 'font-bold text-[#8F2414]' : 'text-[#4B5A53]'}`} title={r.overAverage ? 'R4: average above 48 h a week (Art. 114(1), 119(3))' : undefined}>{r.avgWeek}{r.overAverage ? ' · R4' : ''}</td>
+                  <td className={`${td} pr-4 ${r.overAverage ? 'font-bold text-[#8F2414]' : 'text-[#4B5A53]'}`} title={r.overAverage ? `${RULE_TEXT.R4.title}. ${RULE_TEXT.R4.law}` : undefined}>{r.avgWeek}{r.overAverage ? ' · too high' : ''}</td>
                 </tr>
               ))}
+              {m.rows.length === 0 && <tr><td colSpan={11} className="px-4 py-6 text-center text-[#4B5A53]">No hours yet this month. They appear here as soon as shifts are planned.</td></tr>}
               <tr className="bg-[#F3F5F4] font-semibold">
                 <td className="px-4 py-2" /><td className="px-2 py-2">Total</td>
                 <td className={td}>{n(m.sum.normal)}</td><td className={td}>{n(m.sum.double)}</td><td className={td}>{n(m.sum.night)}</td><td className={td}>{n(m.sum.lent)}</td>
@@ -89,11 +93,19 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-[#4B5A53]">Hours after unpaid breaks, by type, never money — payroll calculates the pay. 2× = public holiday or accepted cover on a rest day (Art. 144). Night = the hours between 22:00 and 06:00, paid at least 1.5× (Art. 117). Average per week is checked against 48 h (R4, Art. 114(1), 119(3)).</p>
+        <p className="mt-2 text-xs text-[#4B5A53]">Hours are counted after unpaid breaks and shown by type. There is no money here: payroll works out the pay. Double pay (2×) is for a public holiday, or for a replacement shift someone accepted on their day off. Night hours are those between 22:00 and 06:00; they are paid at least one and a half times. Nobody may average more than 48 hours a week over the month. <span className="text-[#6B7872]">Labour Code Art. 144, 117, 114(1), 119(3)</span></p>
+        {m.rows.some((r) => r.overAverage) && (
+          <div className="mt-3 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-3 text-sm">
+            <h3 className="font-bold text-[#8F2414]">{RULE_TEXT.R4.title}</h3>
+            <p className="mt-1">{RULE_TEXT.R4.law} Over the limit: {m.rows.filter((r) => r.overAverage).map((r) => `${r.worker.full_name} (${r.avgWeek} h a week)`).join(', ')}.</p>
+            <p className="mt-2"><span className="font-semibold">What to do: </span>{RULE_TEXT.R4.action}</p>
+            <p className="mt-2 text-[11px] text-[#6B7872]">{ruleRef('R4')}</p>
+          </div>
+        )}
 
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
           <section className="rounded-xl border border-[#DCE3DF] bg-white p-4">
-            <h2 className="font-bold">Sick days · NP-SD2 for Sodra</h2>
+            <div className="flex items-center"><h2 className="font-bold">Sick days · {W.sodraNotice}</h2><Help topic="deadlines" /></div>
             {m.sick.length === 0 && <p className="mt-1 text-sm text-[#4B5A53]">Nobody was sick this month.</p>}
             <ul className="mt-1 divide-y divide-[#EEF1EF] text-sm">
               {m.sick.map((d) => (
@@ -105,11 +117,11 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             </ul>
           </section>
           <section className="rounded-xl border border-[#DCE3DF] bg-white p-4">
-            <h2 className="font-bold">Lending between companies</h2>
+            <h2 className="font-bold">Workers lent or borrowed between restaurants</h2>
             {m.lentOut.length + m.lentIn.length === 0 && <p className="mt-1 text-sm text-[#4B5A53]">No hours were lent or borrowed this month.</p>}
             <ul className="mt-1 divide-y divide-[#EEF1EF] text-sm">
-              {m.lentOut.map((l) => <li key={'o' + l.code + l.day} className="py-1.5"><b>Lent out</b> · {l.name} <span className="font-mono text-xs text-[#4B5A53]">{l.code}</span> worked {l.hours} h at {l.rate}× in {l.zone} on {dayLabel(l.day)} → act {l.from} → {l.to}</li>)}
-              {m.lentIn.map((l) => <li key={'i' + l.code + l.day} className="py-1.5"><b>Borrowed</b> · {l.name} <span className="font-mono text-xs text-[#4B5A53]">{l.code}</span> worked {l.hours} h at {l.rate}× in {l.zone} on {dayLabel(l.day)} (paid by branch {l.from}’s company)</li>)}
+              {m.lentOut.map((l) => <li key={'o' + l.code + l.day} className="py-1.5"><b>Lent out</b> · {l.name} <span className="font-mono text-xs text-[#4B5A53]">{l.code}</span> worked {l.hours} h at {pay(l.rate)} in {l.zone} on {dayLabel(l.day)} → goes on the paper between the companies {l.from} → {l.to}</li>)}
+              {m.lentIn.map((l) => <li key={'i' + l.code + l.day} className="py-1.5"><b>Borrowed</b> · {l.name} <span className="font-mono text-xs text-[#4B5A53]">{l.code}</span> worked {l.hours} h at {pay(l.rate)} in {l.zone} on {dayLabel(l.day)} (paid by branch {l.from}’s company)</li>)}
             </ul>
           </section>
         </div>
@@ -133,7 +145,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
               <input type="hidden" name="branch" value={letter} /><input type="hidden" name="month" value={m.month} />
               <div className="text-sm">
                 <div className="font-bold">Close {monthLabel(m.month)}</div>
-                <div className="text-[#4B5A53]">Makes the timesheet PDF, the payroll Excel, the NP-SD2 list{m.lentOut.length ? ' and the lending act' : ''}, stores them and sends them to {m.accountant}. After that, changes to this month are logged as corrections.</div>
+                <div className="text-[#4B5A53]">Makes the papers for the accountant: the timesheet (PDF), the hours for payroll (Excel), the list of sick-leave notices for Sodra (NP-SD2){m.lentOut.length ? ' and the paper for lent hours' : ''}. They are kept here and sent to {m.accountant}. After that, any change to this month is written down as a correction.</div>
                 {!canClose && <div className="mt-1 font-semibold text-[#7A4B00]">Can be closed from {dayLabel(m.to)}, the last day of the month. Today is {dayLabel(m.today)}.</div>}
               </div>
               <span className="flex items-center gap-2">
@@ -155,7 +167,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
           <section className="mt-5 rounded-xl border border-[#EBD3AE] bg-[#FFF8EC] p-4 text-sm">
             <h2 className="font-bold text-[#7A4B00]">Corrections after closing ({m.corrections.length})</h2>
             <p className="text-xs text-[#7A4B00]">The closed documents are not changed. Tell the accountant about these.</p>
-            {m.corrections.map((c) => <div key={c.id} className="mt-1"><span className="font-mono text-xs">{when(c.at)}</span> {c.what} <span className="text-xs text-[#6B7872]">· {c.actor}</span></div>)}
+            {m.corrections.map((c) => <div key={c.id} className="mt-1"><span className="font-mono text-xs">{when(c.at)}</span> {plain(c.what)} <span className="text-xs text-[#6B7872]">· {c.actor}</span></div>)}
           </section>
         )}
       </main>

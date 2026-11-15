@@ -55,16 +55,16 @@ export async function closeMonth(q: Query, actor: { userId: string; name: string
 
   const meta: DocMeta = { company: m.branch.company, branchName: m.branch.name, letter, month, closedAt: m.now, closedBy: actor.name };
   const files: { kind: string; title: string; filename: string; mime: string; content: Uint8Array; other?: string }[] = [
-    { kind: 'timesheet', title: 'Timesheet (darbo laiko apskaitos žiniaraštis)', filename: `ziniarastis-${letter}-${month}.pdf`, mime: 'application/pdf', content: await timesheetPdf(meta, m.rows, m.sum) },
-    { kind: 'payroll', title: 'Payroll hours by type (Excel)', filename: `darbo-valandos-${letter}-${month}.xlsx`, mime: XLSX_MIME, content: await payrollXlsx(meta, m.rows, m.sick, [...m.lentOut, ...m.lentIn]) },
-    { kind: 'np-sd2', title: 'NP-SD2 list for Sodra', filename: `np-sd2-${letter}-${month}.pdf`, mime: 'application/pdf', content: await npSd2Pdf(meta, m.sick) },
+    { kind: 'timesheet', title: 'Timesheet: hours worked this month', filename: `ziniarastis-${letter}-${month}.pdf`, mime: 'application/pdf', content: await timesheetPdf(meta, m.rows, m.sum) },
+    { kind: 'payroll', title: 'Hours for payroll, by type (Excel)', filename: `darbo-valandos-${letter}-${month}.xlsx`, mime: XLSX_MIME, content: await payrollXlsx(meta, m.rows, m.sick, [...m.lentOut, ...m.lentIn]) },
+    { kind: 'np-sd2', title: 'List of sick-leave notices for Sodra (NP-SD2)', filename: `np-sd2-${letter}-${month}.pdf`, mime: 'application/pdf', content: await npSd2Pdf(meta, m.sick) },
   ];
   // one act per company that received our people's hours
   const others = await q('select b.id, b.letter, b.name, c.name as company from branches b join companies c on c.id = b.company_id');
   for (const to of [...new Set(m.lentOut.map((l) => l.to))]) {
     const other = others.find((b) => b.letter === to);
     if (!other) continue;
-    files.push({ kind: 'lending-act', title: `Lending act ${letter} → ${to} (suteiktų darbo valandų aktas)`, filename: `valandu-aktas-${letter}-${to}-${month}.pdf`, mime: 'application/pdf', other: other.id,
+    files.push({ kind: 'lending-act', title: `Hours lent ${letter} → ${to}: the paper between the two companies`, filename: `valandu-aktas-${letter}-${to}-${month}.pdf`, mime: 'application/pdf', other: other.id,
       content: await lendingActPdf(meta, `${m.branch.company} (${m.branch.name})`, `${other.company} (${other.name})`, m.lentOut.filter((l) => l.to === to)) });
   }
 

@@ -6,6 +6,7 @@
 import type { Query } from './db';
 import { addDays, dayLabel } from './dates';
 import { checkWorker, hours, type Violation, type WorkShift } from './rules/rules';
+import { explain } from './rules/messages';
 
 // The system's own login (seed.sql): automatic steps are done and logged as "ShiftLex (automatic)".
 export const SYSTEM_USER = '00000000-0000-0000-0000-000000000001';
@@ -64,7 +65,7 @@ export async function sendOffer(q: Query, coverId: string, workerId: string, act
   if (busy) return 'An offer is already waiting for an answer — one offer at a time.';
   const cand = (await rankCandidates(q, coverId)).find((x) => x.id === workerId);
   if (!cand) return 'This worker cannot be offered this shift.';
-  if (!canAsk(cand)) return `${cand.full_name} cannot be offered: ${cand.away ? 'sick or on leave' : cand.asked ? 'already asked' : cand.problems.map((v) => v.rule).join(', ')}.`;
+  if (!canAsk(cand)) return `${cand.full_name} cannot be offered: ${cand.away ? 'sick or on leave' : cand.asked ? 'already asked' : `it would break the law (${cand.problems.map((v) => explain(v).title.toLowerCase()).join(', ')})`}.`;
 
   const approved = cand.tier < 3 || (actor.role === 'gm' && actor.userId !== SYSTEM_USER);
   const rate = Math.max(Number(c.rate), 2);

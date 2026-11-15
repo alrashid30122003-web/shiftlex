@@ -1,13 +1,14 @@
-// Publishing a week = announcing it to the workers, with the time it was announced.
+// Publishing a week = sending it to the workers, with the time it was sent. On the screen it is called “Send to workers”.
 // Art. 115(2): the schedule is announced at least 7 days before it starts; later it is only a warning, never blocked.
 // A week can be published as soon as it has shifts — generated from the patterns or added by hand.
 import type { Query } from './db';
 import { addDays, isoWeek } from './dates';
 import { checkPublish } from './rules/rules';
+import { oneLine } from './rules/messages';
 
 export async function publishWeek(q: Query, userId: string, branchId: string, monday: string): Promise<string> {
   const [week] = await q('select id, published_at from schedule_weeks where branch_id = $1 and week_start = $2', [branchId, monday]);
-  if (week?.published_at) return 'Already published.';
+  if (week?.published_at) return 'This week was already sent to workers.';
   let weekId = week?.id;
   if (!weekId) {
     // a week filled only by hand has no row yet
@@ -19,6 +20,6 @@ export async function publishWeek(q: Query, userId: string, branchId: string, mo
   const [{ now }] = await q('update schedule_weeks set published_at = app_now(), published_by = $1 where id = $2 returning published_at as now', [userId, weekId]);
   const late = checkPublish(now, monday);
   return late.length
-    ? `Week ${isoWeek(monday)} published, but ${late[0].message}.`
-    : `Week ${isoWeek(monday)} published at least 7 days before it starts (Art. 115(2)).`;
+    ? `Week ${isoWeek(monday)} is sent to workers. ${oneLine(late[0], isoWeek(monday))}`
+    : `Week ${isoWeek(monday)} is sent to workers, at least 7 days before it starts — as the law asks.`;
 }

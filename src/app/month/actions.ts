@@ -29,5 +29,5 @@ export async function nextDay(form: FormData) {
   const [moved] = await asUser(s.userId, (q) => q(`update settings set demo_now = demo_now + interval '1 day' where demo_now is not null
                                                    returning to_char(demo_now at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t`));
   await asUser(SYSTEM_USER, (q) => runEscalation(q));
-  back(letter, String(form.get('month')), moved ? `Clock is now ${moved.t}.` : 'ShiftLex follows the real date and time; the clock cannot be moved.');
+  back(letter, String(form.get('month')), moved ? `Clock is now ${moved.t}.` : 'The site uses the real clock, so it cannot be moved. Switch to demo mode first.');
 }

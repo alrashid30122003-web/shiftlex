@@ -3,6 +3,9 @@ export const dynamic = 'force-dynamic';
 import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
+import { Help } from '@/components/Help';
+import { Guide } from '@/components/Guide';
+import { W, plain } from '@/lib/words';
 import { getClock } from '@/lib/clock';
 import { dayLabel, isoWeek, mondayOf, weekDays } from '@/lib/dates';
 
@@ -37,8 +40,9 @@ export default async function Branches() {
     <>
       <Header session={s} current="/branches" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
+        <Guide role="gm" />
         <div className="text-[13px] font-medium text-[#4B5A53]">Restaurant group · week {isoWeek(week[0])} · each branch is its own company · {clock.demo ? 'demo clock' : 'today'} {clock.label}</div>
-        <h1 className="mb-5 text-[28px] font-bold leading-tight tracking-tight">All branches</h1>
+        <div className="mb-5 flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">All branches</h1><Help topic="branches" /></div>
 
         <div className="grid gap-3 sm:grid-cols-3">
           {branches.map((b) => {
@@ -52,12 +56,12 @@ export default async function Branches() {
             return (
               <a key={b.id} href={`/schedule?branch=${b.letter}`} className={`rounded-xl bg-white p-4 hover:shadow-sm ${open ? 'border-[1.5px] border-[#C2412C]' : 'border border-[#DCE3DF]'}`}>
                 <div className="flex items-start justify-between"><div><div className="text-base font-bold">{b.name}</div><div className="text-xs text-[#4B5A53]">{b.company} · {staff} staff</div></div>
-                  <span className={`rounded-full px-2 py-px text-[11px] font-bold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : sh.length === 0 ? 'bg-[#EEF1EF] text-[#4B5A53]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} open` : sh.length === 0 ? 'Not planned yet' : 'Covered'}</span></div>
+                  <span className={`rounded-full px-2 py-px text-[11px] font-bold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : sh.length === 0 ? 'bg-[#EEF1EF] text-[#4B5A53]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} with nobody yet` : sh.length === 0 ? 'Not planned yet' : 'Every shift has someone'}</span></div>
                 <div className="mt-3 grid grid-cols-4 gap-2 text-xs text-[#4B5A53]">
                   <div>Shifts<div className="font-mono text-lg font-semibold text-[#15201B]">{sh.filter((x) => x.worker_id && x.kind !== 'sick').length}</div></div>
-                  <div>Open<div className="font-mono text-lg font-semibold text-[#15201B]">{open}</div></div>
+                  <div>Nobody yet<div className="font-mono text-lg font-semibold text-[#15201B]">{open}</div></div>
                   <div>Sick<div className="font-mono text-lg font-semibold text-[#15201B]">{sick}</div></div>
-                  <div>Lent in<div className="font-mono text-lg font-semibold text-[#15201B]">{lent}</div></div>
+                  <div>Borrowed<div className="font-mono text-lg font-semibold text-[#15201B]">{lent}</div></div>
                 </div>
                 <div className="mt-3 flex justify-between text-xs"><span className="font-semibold text-[#0B6B5E]">Open schedule →</span>{todo > 0 && <span className="font-semibold text-[#7A4B00]">{todo} to do</span>}</div>
               </a>
@@ -67,13 +71,13 @@ export default async function Branches() {
 
         <div className="mt-6 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
           <section className="rounded-xl border border-[#DCE3DF] bg-white p-4">
-            <h2 className="font-bold">Needs attention {attention > 0 && <span className="ml-1 rounded-full bg-[#FFF1D6] px-2 py-px text-xs text-[#7A4B00]">{attention}</span>}</h2>
-            {attention === 0 && <p className="mt-2 text-sm text-[#1D6B3E]">✓ Nothing waiting. Every shift is covered and no deadline is due.</p>}
+            <div className="flex items-center"><h2 className="font-bold">Needs attention {attention > 0 && <span className="ml-1 rounded-full bg-[#FFF1D6] px-2 py-px text-xs text-[#7A4B00]">{attention}</span>}</h2><Help topic="attention" /></div>
+            {attention === 0 && <p className="mt-2 text-sm text-[#1D6B3E]">✓ Nothing waiting. Every shift has someone and no deadline is due.</p>}
             <ul className="mt-2 divide-y divide-[#EEF1EF] text-sm">
               {covers.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span><Tag color="red">Open shift</Tag> {c.zone} · {dayLabel(c.day)} · {c.last_offer === 'pending' ? 'offer waiting for an answer' : c.last_offer === 'awaiting_approval' ? 'waiting for lending approval' : 'nobody asked yet'}{c.gm_at ? ' · escalated to you' : ''}</span>
-                  <a href={`/schedule?branch=${c.letter}&cover=${c.open_shift_id}`} className="text-xs font-semibold text-[#0B6B5E] hover:underline">Find cover →</a>
+                  <span><Tag color="red">Nobody yet</Tag> {c.zone} · {dayLabel(c.day)} · {c.last_offer === 'pending' ? 'offer waiting for an answer' : c.last_offer === 'awaiting_approval' ? 'waiting for lending approval' : 'nobody asked yet'}{c.gm_at ? ' · passed up to you' : ''}</span>
+                  <a href={`/schedule?branch=${c.letter}&cover=${c.open_shift_id}`} className="text-xs font-semibold text-[#0B6B5E] hover:underline">{W.findReplacement} →</a>
                 </li>
               ))}
               {approvals.map((a) => (
@@ -83,7 +87,7 @@ export default async function Branches() {
                 </li>
               ))}
               {deadlines.map((d, i) => (
-                <li key={i} className="py-2"><Tag color="amber">{d.kind}</Tag> due {dayLabel(d.due)} ({daysLeft(d.due, today)} d) · {d.about}</li>
+                <li key={i} className="py-2"><Tag color="amber">{d.kind === 'NP-SD2' ? 'Sodra notice (NP-SD2)' : d.kind}</Tag> due {dayLabel(d.due)} ({daysLeft(d.due, today)} d) · {plain(d.about)}</li>
               ))}
               {permits.map((w) => (
                 <li key={w.code} className="py-2"><Tag color={daysLeft(w.permit_expires, today) < 31 ? 'red' : 'amber'}>Permit</Tag> {w.full_name} {w.code} · residence permit expires {w.permit_expires} ({daysLeft(w.permit_expires, today)} d) — {daysLeft(w.permit_expires, today) < 31 ? 'urgent' : 'renewal window open'}</li>
@@ -96,12 +100,12 @@ export default async function Branches() {
             {activity.length === 0 && <p className="mt-2 text-sm text-[#4B5A53]">Nothing yet this week. Sick reports, offers and automatic steps appear here.</p>}
             <ol className="mt-2 space-y-1.5 text-sm">
               {activity.map((e) => (
-                <li key={e.id}><span className="font-mono text-xs text-[#4B5A53]">{when(e.at)} · {e.letter}</span> {e.automatic && <span className="rounded bg-[#EEF1EF] px-1.5 text-[11px] font-semibold text-[#4B5A53]">automatic</span>} {e.what}</li>
+                <li key={e.id}><span className="font-mono text-xs text-[#4B5A53]">{when(e.at)} · {e.letter}</span> {e.automatic && <span className="rounded bg-[#EEF1EF] px-1.5 text-[11px] font-semibold text-[#4B5A53]">automatic</span>} {plain(e.what)}</li>
               ))}
             </ol>
           </section>
         </div>
-        <p className="mt-4 text-xs text-[#4B5A53]">Only the General manager can open this page; a branch manager who types the address is sent back to their own schedule.</p>
+        <p className="mt-4 text-xs text-[#4B5A53]">Only you, the general manager, can see this page.</p>
       </main>
     </>
   );

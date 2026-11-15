@@ -34,7 +34,7 @@ export async function savePattern(form: FormData) {
     for (let i = 0; i < weeks * 7; i++) {
       const start = time(form.get(`s${i}`)), end = time(form.get(`e${i}`));
       if (!start && !end) { days.push(null); continue; }
-      if (!start || !end) return `Week ${Math.floor(i / 7) + 1}, day ${(i % 7) + 1}: give both a start and an end time, or leave both empty for a rest day.`;
+      if (!start || !end) return `Week ${Math.floor(i / 7) + 1}, day ${(i % 7) + 1}: give both a start and an end time, or leave both empty for a day off.`;
       days.push({ start, end });
     }
     if (days.every((d) => d === null)) return 'The pattern has no working day.';

@@ -270,9 +270,9 @@ describe('Publishing a week built by hand', () => {
       expect(await publishWeek(q, jovita, a.id, monday)).toMatch(/no shifts yet/);
       const [w] = await q("select id, station_id from v_workers where code = 'A-001'");
       await q("insert into shifts (station_id, worker_id, day, start_time, end_time, rate) values ($1, $2, $3, '10:00', '18:00', 1)", [w.station_id, w.id, monday]);
-      expect(await publishWeek(q, jovita, a.id, monday)).toMatch(/published at least 7 days before it starts/);
+      expect(await publishWeek(q, jovita, a.id, monday)).toMatch(/sent to workers, at least 7 days before it starts/);
       expect(await q('select published_by from schedule_weeks where branch_id = $1 and week_start = $2', [a.id, monday])).toEqual([{ published_by: jovita }]);
-      expect(await publishWeek(q, jovita, a.id, monday)).toBe('Already published.');
+      expect(await publishWeek(q, jovita, a.id, monday)).toBe('This week was already sent to workers.');
     });
   });
 });

@@ -6,14 +6,14 @@ import { SiteHeader } from '@/components/SiteHeader';
 
 // The public home page: what ShiftLex is, in three short parts. Logged-in people get a button to their own page.
 const steps = [
-  ['Plan', 'Generate the week from the 4/3 rotation and publish it 7 days ahead.'],
+  ['Plan', 'Fill the week from each person’s work pattern and send it to workers 7 days ahead.'],
   ['Check', 'Every change is checked against the Labour Code before it is saved.'],
-  ['Cover', 'A sick shift is offered to the best colleague who can legally take it.'],
+  ['Replace', 'When someone is sick, the shift is offered to the best colleague who may legally take it.'],
 ];
 const roles = [
   ['Worker', 'own shifts, offers, sick report — on the phone'],
-  ['Branch manager', 'the branch schedule, staff and covers'],
-  ['General manager', 'all branches and escalations'],
+  ['Branch manager', 'the restaurant’s schedule, staff and replacements'],
+  ['General manager', 'all restaurants, and anything that is still not solved'],
 ];
 
 export default async function Home() {
