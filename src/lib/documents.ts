@@ -105,9 +105,9 @@ export function timesheetPdf(m: DocMeta, rows: TimesheetRow[], sum: Totals) {
     title: 'DARBO LAIKO APSKAITOS ŽINIARAŠTIS',
     subtitle: head(m),
     intro: ['Valandos pagal rūšis. Sumos eurais nenurodomos – jas apskaičiuoja buhalterija.',
-      '2× – darbas švenčių ar poilsio dieną (DK 144 str.); paskolinta – valandos, dirbtos kitos įmonės padalinyje (žr. valandų aktą).'],
+      '2× – darbas švenčių ar poilsio dieną (DK 144 str.); nakties – iš jų valandos 22–06 val. (≥ 1,5×); paskolinta – valandos, dirbtos kitos įmonės padalinyje.'],
     table: {
-      head: ['Kodas', 'Darbuotojas', 'Darbo vieta', 'Val. 1×', 'Val. 2×', 'Nakties 1,5×', 'Paskolinta val.', 'Liga (darbd.) d.', 'Liga (Sodra) d.', 'Atostogos d.', 'Iš viso val.'],
+      head: ['Kodas', 'Darbuotojas', 'Darbo vieta', 'Val. 1×', 'Val. 2×', 'Iš jų nakties', 'Paskolinta val.', 'Liga (darbd.) d.', 'Liga (Sodra) d.', 'Atostogos d.', 'Iš viso val.'],
       widths: [45, 130, 95, 50, 50, 62, 78, 72, 68, 56, 54], right: [3, 4, 5, 6, 7, 8, 9, 10], boldLast: true,
       rows: [...rows.map(line), ['', 'Iš viso', '', num(sum.normal), num(sum.double), num(sum.night), num(sum.lent), num(sum.sickEmployer), num(sum.sickSodra), num(sum.leave), num(sum.total)]],
     },
@@ -164,7 +164,7 @@ export async function payrollXlsx(m: DocMeta, rows: TimesheetRow[], sick: SickLi
     return ws;
   };
 
-  const hoursSheet = sheet('Valandos', [['Kodas', 9], ['Darbuotojas', 22], ['Darbo vieta', 18], ['Val. 1×', 9], ['Val. 2×', 9], ['Nakties val. 1,5×', 16],
+  const hoursSheet = sheet('Valandos', [['Kodas', 9], ['Darbuotojas', 22], ['Darbo vieta', 18], ['Val. 1×', 9], ['Val. 2×', 9], ['Iš jų nakties val. (22–06)', 22],
     ['Paskolinta val.', 14], ['Paskolinta kam', 14], ['Liga – darbdavio d.', 18], ['Liga – Sodros d.', 16], ['Atostogų d.', 12], ['Iš viso val.', 12], ['Vid. val./sav.', 13]]);
   for (const r of rows) hoursSheet.addRow([r.worker.code, r.worker.full_name, r.worker.station ?? '', r.normal, r.double, r.night, r.lent, r.lentTo.join(', '), r.sickEmployer, r.sickSodra, r.leave, r.total, r.avgWeek]);
   if (rows.length) {   // totals as real Excel formulas, so the accountant can check them

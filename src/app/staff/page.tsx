@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
-import { addStation, addWorker, archiveWorker, changePlace } from './actions';
+import { addStation, addWorker, archiveWorker, changePlace, setHeadcount } from './actions';
 
 // Residence permit of a non-EU worker: renewal window opens 4 months before expiry, urgent under 1 month.
 function permitBadge(expires: string | null) {
@@ -25,13 +25,15 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     if (!branch) return null;
     return {
       branch,
-      stations: await q('select id, code, name from stations where branch_id = $1 order by sort', [branch.id]),
-      workers: await q(`select id, code, full_name, station_id, station, zone, pair_slot, phone, citizenship, permit_expires, status
+      stations: await q('select id, code, name, headcount from stations where branch_id = $1 order by sort', [branch.id]),
+      workers: await q(`select id, code, full_name, station_id, station, zone, pattern_id, pattern, pattern_week, phone, citizenship, permit_expires, status
                         from v_workers where branch_id = $1 order by seq`, [branch.id]),
+      patterns: await q('select id, name, weeks from patterns where branch_id = $1 and not archived order by created_at, name', [branch.id]),
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { branch, stations, workers } = data;
+  const { branch, stations, workers, patterns } = data;
+  const maxWeeks = Math.max(1, ...patterns.map((p) => p.weeks));
   const active = workers.filter((w) => w.status !== 'archived');
   const archived = workers.filter((w) => w.status === 'archived');
 
@@ -52,25 +54,30 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white">
             <table className="w-full text-sm">
               <thead><tr className="border-b border-[#EEF1EF] text-left text-xs text-[#4B5A53]">
-                <th className="px-4 py-2.5">Code</th><th>Name</th><th>Station · slot</th><th className="hidden md:table-cell">Phone</th><th>Citizenship</th><th></th>
+                <th className="px-4 py-2.5">Code</th><th>Name</th><th>Station · work pattern</th><th className="hidden md:table-cell">Phone</th><th>Citizenship</th><th></th>
               </tr></thead>
               <tbody>
                 {active.map((w) => (
                   <tr key={w.id} className="border-b border-[#F3F5F4]">
-                    <td className="px-4 py-2 font-mono text-xs font-semibold">{w.code}</td>
+                    <td className="whitespace-nowrap px-4 py-2 font-mono text-xs font-semibold">{w.code}</td>
                     <td className="font-semibold">{w.full_name}</td>
                     <td>
-                      {w.station ? <>{w.station} <span className="font-mono text-xs text-[#4B5A53]">{w.zone}</span> · {w.pair_slot}</> : <span className="text-[#6B7872]">reserve</span>}
-                      <details className="inline-block align-top">
-                        <summary className="ml-2 cursor-pointer text-xs font-semibold text-[#0B6B5E]">Change</summary>
-                        <form action={changePlace} className="mt-1 flex gap-1.5">
+                      {w.station ? <>{w.station} <span className="font-mono text-xs text-[#4B5A53]">{w.zone}</span></> : <span className="text-[#6B7872]">reserve</span>}
+                      {w.station && <span className="block text-xs text-[#4B5A53]">{w.pattern ? `${w.pattern} · starts week ${w.pattern_week}` : 'no pattern — shifts only by hand'}</span>}
+                      <details className="align-top">
+                        <summary className="cursor-pointer text-xs font-semibold text-[#0B6B5E]">Change</summary>
+                        <form action={changePlace} className="mt-1 flex flex-wrap gap-1.5">
                           <input type="hidden" name="branch" value={letter} /><input type="hidden" name="id" value={w.id} />
-                          <select name="place" aria-label="Station and slot" defaultValue={w.station_id ? `${w.station_id}|${w.pair_slot}` : ''} className="rounded-md border border-[#C9D3CE] px-2 py-1 text-xs">
+                          <select name="station_id" aria-label="Station" defaultValue={w.station_id ?? ''} className="rounded-md border border-[#C9D3CE] px-2 py-1 text-xs">
                             <option value="">No station (reserve)</option>
-                            {stations.flatMap((st) => [1, 2].map((slot) => {
-                              const holder = active.find((o) => o.station_id === st.id && o.pair_slot === slot && o.id !== w.id);
-                              return <option key={`${st.id}${slot}`} value={`${st.id}|${slot}`} disabled={!!holder}>{st.name} · slot {slot} {holder ? `— ${holder.full_name}` : '(free)'}</option>;
-                            }))}
+                            {stations.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+                          </select>
+                          <select name="pattern_id" aria-label="Work pattern" defaultValue={w.pattern_id ?? ''} className="rounded-md border border-[#C9D3CE] px-2 py-1 text-xs">
+                            <option value="">No pattern</option>
+                            {patterns.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                          </select>
+                          <select name="pattern_week" aria-label="Starts in week" defaultValue={w.pattern_week ?? 1} className="rounded-md border border-[#C9D3CE] px-2 py-1 text-xs">
+                            {Array.from({ length: maxWeeks }, (_, i) => <option key={i} value={i + 1}>starts week {i + 1}</option>)}
                           </select>
                           <button className="rounded-md bg-[#0B6B5E] px-2 py-1 text-xs font-semibold text-white">Save</button>
                         </form>
@@ -107,9 +114,14 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 <option value="">No station (reserve)</option>
                 {stations.map((st) => <option key={st.id} value={st.id}>{st.name} ({letter}-{st.code})</option>)}
               </select>
-              <label htmlFor="pair_slot" className="mb-1 block text-xs font-semibold">Slot in the pair</label>
-              <select id="pair_slot" name="pair_slot" className={`${input} mb-3`} defaultValue="1">
-                <option value="1">1 · long week in even weeks</option><option value="2">2 · long week in odd weeks</option>
+              <label htmlFor="pattern_id" className="mb-1 block text-xs font-semibold">Work pattern (<a href={`/patterns?branch=${letter}`} className="text-[#0B6B5E] underline">draw or copy one</a>)</label>
+              <select id="pattern_id" name="pattern_id" className={`${input} mb-3`} defaultValue={patterns[0]?.id ?? ''}>
+                <option value="">No pattern (shifts only by hand)</option>
+                {patterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.weeks} wk)</option>)}
+              </select>
+              <label htmlFor="pattern_week" className="mb-1 block text-xs font-semibold">Starts in week of the cycle (a partner takes the other week)</label>
+              <select id="pattern_week" name="pattern_week" className={`${input} mb-3`} defaultValue="1">
+                {Array.from({ length: maxWeeks }, (_, i) => <option key={i} value={i + 1}>Week {i + 1}</option>)}
               </select>
               <label htmlFor="phone" className="mb-1 block text-xs font-semibold">Phone (for SMS)</label>
               <input id="phone" name="phone" className={`${input} mb-3`} placeholder="+370 6…" />
@@ -123,7 +135,17 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
             <div className="rounded-xl border border-[#DCE3DF] bg-white p-4">
               <h2 className="mb-2 font-bold">Stations</h2>
               <ul className="mb-3 text-sm">
-                {stations.map((st) => <li key={st.id} className="flex justify-between py-0.5">{st.name}<span className="font-mono text-xs text-[#4B5A53]">{letter}-{st.code}</span></li>)}
+                {stations.map((st) => (
+                  <li key={st.id} className="flex items-center justify-between gap-2 py-0.5">
+                    <span>{st.name} <span className="font-mono text-xs text-[#4B5A53]">{letter}-{st.code}</span></span>
+                    <form action={setHeadcount.bind(null, st.id)} className="flex items-center gap-1 text-xs text-[#4B5A53]">
+                      <input type="hidden" name="branch" value={letter} />
+                      <input name="headcount" type="number" min={1} max={50} defaultValue={st.headcount} aria-label={`${st.name}: people needed per day`} className="w-12 rounded-md border border-[#C9D3CE] px-1 py-0.5 text-right" />
+                      <span>a day</span>
+                      <button className="rounded-md border border-[#C9D3CE] px-1.5 py-0.5 font-semibold hover:border-[#0B6B5E]">Save</button>
+                    </form>
+                  </li>
+                ))}
               </ul>
               <form action={addStation} className="flex gap-2">
                 <input type="hidden" name="branch" value={letter} />

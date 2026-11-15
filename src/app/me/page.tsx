@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic';
 
 import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
+import { hours as worked } from '@/lib/rules/rules';
+import type { Shift } from '@/components/ScheduleGrid';
 import { Header } from '@/components/Header';
 import { DAY_LABELS, DEMO_TODAY, WEEK44, dayLabel, hm } from '@/lib/dates';
 import { answerOffer, reportSick } from './actions';
@@ -14,10 +16,10 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
   const params = await searchParams;
   const { me, shifts, offers } = await asUser(s.userId, async (q) => ({
     me: (await q('select code, full_name, station, zone, pair_slot, branch from v_workers where id = $1', [s.workerId]))[0],
-    shifts: await q('select * from v_shifts where worker_id = $1 and day between $2 and $3', [s.workerId, WEEK44[0], WEEK44[6]]),
+    shifts: await q<Shift>('select * from v_shifts where worker_id = $1 and day between $2 and $3', [s.workerId, WEEK44[0], WEEK44[6]]),
     offers: await q("select * from offers where worker_id = $1 and status = 'pending' order by day", [s.workerId]),
   }));
-  const hours = shifts.filter((x) => x.kind !== 'sick').length * 12;
+  const hours = shifts.filter((x) => x.kind !== 'sick' && x.kind !== 'leave').reduce((h, x) => h + worked(x), 0);
   const confirming = shifts.find((x) => x.id === params.sick);
 
   return (
@@ -52,7 +54,7 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
 
         <div className="rounded-2xl border border-[#DCE3DF] bg-white px-4 py-3.5">
           <div className="flex items-center justify-between text-xs"><span className="font-semibold text-[#4B5A53]">Week 44 · today Wed 28 Oct</span>
-            <span className="rounded-full bg-[#E2F2EE] px-2 py-px text-[11px] font-bold text-[#0A5449]">{hours} h this week</span></div>
+            <span className="rounded-full bg-[#E2F2EE] px-2 py-px text-[11px] font-bold text-[#0A5449]">{Number.isInteger(hours) ? hours : hours.toFixed(1)} h this week</span></div>
           <div className="mt-1 text-lg font-bold">{me?.full_name} <span className="font-mono text-sm font-medium text-[#4B5A53]">{me?.code}</span></div>
           <div className="text-sm text-[#4B5A53]">{me?.station} · zone {me?.zone}</div>
         </div>

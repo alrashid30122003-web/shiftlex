@@ -1,24 +1,84 @@
-// The 4/3 pair rotation: turns "who is in which station and slot" into the shifts of one week.
-// Even ISO week: slot 1 works Mon–Thu (48 h), slot 2 Fri–Sun (36 h). Odd week: slot 1 Mon–Wed, slot 2 Thu–Sun.
-// Thursday moves between them, so both average 42 h and no 7 days ever exceed 52 h (Labour Code Art. 115(3)).
-// Note: a year with 53 ISO weeks (2026) is followed by week 1, so two odd weeks come in a row; the rules engine (step 3) checks the result.
-import { HOLIDAYS, isoDow, isoWeek, weekDays } from './dates';
+// Work patterns: turn "who follows which pattern" into the shifts of one week.
+// A pattern is a cycle of 1–6 weeks drawn by the restaurant; each day is rest or a shift with its own times.
+// A worker follows one pattern starting in a chosen week of the cycle, so a pair is the same pattern with one person
+// in week 1 and the other in week 2 (4/3 rotation, long / short weeks, a 2-week kitchen cycle, a weekend part-timer…).
+// Pure TypeScript, tested in rotation.test.ts. The rules engine checks whatever comes out.
+import { HOLIDAYS, addDays, isoDow, weekDays } from './dates';
+import { checkWorker, hours, type Violation, type WorkShift } from './rules/rules';
 
-export type RotaWorker = { id: string; station_id: string | null; pair_slot: number | null };
-export type NewShift = { station_id: string; worker_id: string; day: string; rate: number };
+export type PatternDay = { start: string; end: string } | null;
+export type Pattern = { id: string; name: string; weeks: number; days: PatternDay[]; anchor: string };
+export type PatternWorker = { id: string; station_id: string | null; pattern_id: string | null; pattern_week: number };
+export type BreakRule = { over: number; minutes: number }[] | null;   // e.g. [{over: 5, minutes: 60}, {over: 10, minutes: 120}]
+// the unpaid-break choices offered on the Patterns page
+export const BREAK_RULES: Record<string, { label: string; rule: BreakRule }> = {
+  none: { label: 'No unpaid breaks (the whole shift is working time)', rule: null },
+  standard: { label: '1 h unpaid over 5 h, 2 h over 10 h', rule: [{ over: 5, minutes: 60 }, { over: 10, minutes: 120 }] },
+  half: { label: '30 min unpaid over 5 h', rule: [{ over: 5, minutes: 30 }] },
+};
+export type NewShift = { station_id: string; worker_id: string; day: string; start_time: string; end_time: string; rate: number; break_minutes: number };
 
-export function worksOn(slot: number, day: string): boolean {
-  const lastDayOfSlot1 = isoWeek(day) % 2 === 0 ? 4 : 3; // Thu in even weeks, Wed in odd weeks
-  const slot1 = isoDow(day) <= lastDayOfSlot1;
-  return slot === 1 ? slot1 : !slot1;
+const DAY_MS = 86400000;
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const weekdayName = (i: number) => WD[i];
+
+// Which week of the cycle (0-based) a date falls in, for someone who starts in week `startWeek` (1-based) at the anchor.
+export function cycleWeek(p: Pick<Pattern, 'weeks' | 'anchor'>, startWeek: number, day: string) {
+  const monday = addDays(day, 1 - isoDow(day));
+  const weeksSince = Math.round((Date.parse(monday) - Date.parse(p.anchor)) / (7 * DAY_MS));
+  return (((weeksSince + startWeek - 1) % p.weeks) + p.weeks) % p.weeks;
+}
+// The pattern's entry for a date: null = rest day.
+export function patternDay(p: Pattern, startWeek: number, day: string): PatternDay {
+  return p.days[cycleWeek(p, startWeek, day) * 7 + isoDow(day) - 1] ?? null;
 }
 
-// All shifts of the week starting on `monday`. Workers without a station or slot (reserves) get none.
-// Public holidays are paid 2× (Art. 144(2)).
-export function weekShifts(workers: RotaWorker[], monday: string): NewShift[] {
-  return workers
-    .filter((w) => w.station_id && w.pair_slot)
-    .flatMap((w) => weekDays(monday)
-      .filter((day) => worksOn(w.pair_slot!, day))
-      .map((day) => ({ station_id: w.station_id!, worker_id: w.id, day, rate: HOLIDAYS.has(day) ? 2.0 : 1.0 })));
+// Gross length in hours of a start–end (end at or before start = the next day).
+export function grossHours(start: string, end: string) {
+  const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return (((m(end) - m(start) + 1440) % 1440) || 1440) / 60;
+}
+// Unpaid break for a shift of this length: the largest step it is longer than.
+export function breakMinutes(rule: BreakRule, start: string, end: string) {
+  const h = grossHours(start, end);
+  return (rule ?? []).filter((r) => h > r.over).reduce((m, r) => Math.max(m, r.minutes), 0);
+}
+
+// All shifts of the week starting on `monday`. Workers without a station or pattern (reserves) get none.
+// Public holidays: no shift when the branch is closed, otherwise paid 2× (Art. 144(2)).
+export function generateWeek(workers: PatternWorker[], patterns: Pattern[], monday: string,
+  opts: { breaks: BreakRule; closedOnHolidays: boolean }): NewShift[] {
+  return workers.flatMap((w) => {
+    const p = patterns.find((x) => x.id === w.pattern_id);
+    if (!p || !w.station_id) return [];
+    return weekDays(monday).flatMap((day) => {
+      const d = patternDay(p, w.pattern_week, day);
+      if (!d || (HOLIDAYS.has(day) && opts.closedOnHolidays)) return [];
+      return [{ station_id: w.station_id!, worker_id: w.id, day, start_time: d.start, end_time: d.end,
+        rate: HOLIDAYS.has(day) ? 2.0 : 1.0, break_minutes: breakMinutes(opts.breaks, d.start, d.end) }];
+    });
+  });
+}
+
+// What one person following this pattern gets: hours per week of the cycle, the average, and the Labour Code check
+// over several full cycles (so every rolling 7-day window is seen). Public holidays are left out of the check.
+export function patternReport(p: Pattern, breaks: BreakRule) {
+  const cycles = Math.max(2, Math.ceil(4 / p.weeks));
+  const shifts: WorkShift[] = [];
+  for (let i = 0; i < p.weeks * 7 * cycles; i++) {
+    const day = addDays(p.anchor, i), d = p.days[i % (p.weeks * 7)];
+    if (d) shifts.push({ id: String(i), worker_id: 'w', day, start_time: d.start, end_time: d.end, kind: 'planned', rate: HOLIDAYS.has(day) ? 2 : 1, break_minutes: breakMinutes(breaks, d.start, d.end) });
+  }
+  const perWeek = Array.from({ length: p.weeks }, (_, k) => shifts.filter((s) => {
+    const i = Math.round((Date.parse(s.day) - Date.parse(p.anchor)) / DAY_MS);
+    return Math.floor(i / 7) % p.weeks === k;
+  }).reduce((h, s) => h + hours(s), 0) / cycles);
+  const problems: Violation[] = [];
+  for (const v of checkWorker(shifts)) if (!problems.some((x) => x.rule === v.rule)) problems.push(v);
+  return { perWeek, average: perWeek.reduce((a, b) => a + b, 0) / p.weeks, problems };
+}
+
+// Do the people on one station cover every day of the cycle? Returns the weekday names nobody works, per cycle week.
+export function coverage(p: Pattern, startWeeks: number[]) {
+  return Array.from({ length: p.weeks }, (_, k) => WD.filter((_, d) => !startWeeks.some((s) => p.days[(((k + s - 1) % p.weeks) * 7) + d])));
 }

@@ -1,11 +1,20 @@
-// Tests for the 4/3 rotation and the date helpers. Run: npm test
+// Tests for work patterns and the date helpers. Run: npm test
 import { describe, expect, it } from 'vitest';
 import { dayLabel, isoWeek, mondayOf, weekDays } from './dates';
-import { weekShifts, worksOn } from './rotation';
+import { breakMinutes, coverage, cycleWeek, generateWeek, patternReport, type BreakRule, type Pattern, type PatternDay } from './rotation';
 
-const jonas = { id: 'B-001', station_id: 'B-GR', pair_slot: 1 };
-const egle = { id: 'B-002', station_id: 'B-GR', pair_slot: 2 };
-const days = (shifts: { day: string }[]) => shifts.map((s) => dayLabel(s.day));
+// build a pattern from a short text per week: 7 characters, W = work (default times), - = rest; or explicit times
+const W = (s = '10:00', e = '22:00'): PatternDay => ({ start: s, end: e });
+const weeks = (...rows: string[]) => rows.flatMap((r) => [...r].map((c) => (c === 'W' ? W() : null)));
+const pattern = (name: string, anchor: string, days: PatternDay[]): Pattern => ({ id: name, name, weeks: days.length / 7, days, anchor });
+
+const first = pattern('4/3 first', '2026-10-26', weeks('WWWW---', 'WWW----'));
+const second = pattern('4/3 second', '2026-10-26', weeks('----WWW', '---WWWW'));
+const longShort = pattern('long/short', '2026-11-02', weeks('WW--WWW', '--WW---'));
+const no: { breaks: BreakRule; closedOnHolidays: boolean } = { breaks: null, closedOnHolidays: false };
+const days = (ws: { day: string }[]) => ws.map((s) => dayLabel(s.day));
+const gen = (p: Pattern, startWeek: number, monday: string, opts = no) =>
+  generateWeek([{ id: 'x', station_id: 'GR', pattern_id: p.id, pattern_week: startWeek }], [p], monday, opts);
 
 describe('dates', () => {
   it('knows the demo weeks', () => {
@@ -20,37 +29,68 @@ describe('dates', () => {
   });
 });
 
-describe('4/3 rotation', () => {
-  it('week 44 (even): Jonas Mon–Thu, Eglė Fri–Sun', () => {
-    expect(days(weekShifts([jonas], '2026-10-26'))).toEqual(['Mon 26', 'Tue 27', 'Wed 28', 'Thu 29']);
-    expect(days(weekShifts([egle], '2026-10-26'))).toEqual(['Fri 30', 'Sat 31', 'Sun 1 Nov']);
+describe('the 4/3 rotation as two patterns (branch B)', () => {
+  it('week 44: slot 1 Mon–Thu, slot 2 Fri–Sun (Sun 1 Nov is a holiday: 2×)', () => {
+    expect(days(gen(first, 1, '2026-10-26'))).toEqual(['Mon 26', 'Tue 27', 'Wed 28', 'Thu 29']);
+    const sunday = gen(second, 1, '2026-10-26');
+    expect(days(sunday)).toEqual(['Fri 30', 'Sat 31', 'Sun 1 Nov']);
+    expect(sunday[2].rate).toBe(2);
   });
-
-  it('week 45 (odd): Thursday moves to Eglė', () => {
-    expect(days(weekShifts([jonas], '2026-11-02'))).toEqual(['Mon 2', 'Tue 3', 'Wed 4']);
-    expect(days(weekShifts([egle], '2026-11-02'))).toEqual(['Thu 5', 'Fri 6', 'Sat 7', 'Sun 8']);
+  it('week 45: Thursday moves to slot 2, and the cycle goes on alternating (also across new year)', () => {
+    expect(days(gen(first, 1, '2026-11-02'))).toEqual(['Mon 2', 'Tue 3', 'Wed 4']);
+    expect(days(gen(second, 1, '2026-11-02'))).toEqual(['Thu 5', 'Fri 6', 'Sat 7', 'Sun 8']);
+    expect(cycleWeek(first, 1, '2027-01-04')).not.toBe(cycleWeek(first, 1, '2026-12-28'));
   });
-
-  it('every day exactly one of the pair works (station always covered once)', () => {
-    for (let i = 0; i < 28; i++) {
-      const day = weekDays('2026-10-26').concat(weekDays('2026-11-02'), weekDays('2026-11-09'), weekDays('2026-11-16'))[i];
-      expect(Number(worksOn(1, day)) + Number(worksOn(2, day))).toBe(1);
-    }
+  it('both halves average 42 h and are legal', () => {
+    expect(patternReport(first, null)).toMatchObject({ average: 42, problems: [] });
+    expect(patternReport(second, null)).toMatchObject({ average: 42, problems: [] });
   });
+});
 
-  it('both workers average 42 h over two weeks (12 h shifts)', () => {
-    const hours = (w: typeof jonas) => (weekShifts([w], '2026-10-26').length + weekShifts([w], '2026-11-02').length) * 12;
-    expect(hours(jonas) / 2).toBe(42);
-    expect(hours(egle) / 2).toBe(42);
+describe('long / short weeks (one pattern, the partner starts in week 2)', () => {
+  it('long week Mon, Tue, Fri, Sat, Sun; short week Wed, Thu; the partner does the opposite', () => {
+    expect(days(gen(longShort, 1, '2026-11-09'))).toEqual(['Wed 11', 'Thu 12']);   // anchor 2 Nov: week 1 is the long one, so 9 Nov is short
+    expect(days(gen(longShort, 2, '2026-11-09'))).toEqual(['Mon 9', 'Tue 10', 'Fri 13', 'Sat 14', 'Sun 15']);
+    expect(coverage(longShort, [1, 2])).toEqual([[], []]);   // together they cover every day of both weeks
   });
-
-  it('public holidays are paid 2× (1 and 2 Nov)', () => {
-    expect(weekShifts([egle], '2026-10-26').find((s) => s.day === '2026-11-01')?.rate).toBe(2);
-    expect(weekShifts([jonas], '2026-11-02').find((s) => s.day === '2026-11-02')?.rate).toBe(2);
-    expect(weekShifts([jonas], '2026-11-02').find((s) => s.day === '2026-11-03')?.rate).toBe(1);
+  it('with 12 h shifts the long week breaks the law; with 2 h unpaid breaks it is legal', () => {
+    const plain = patternReport(longShort, null);
+    expect(plain.problems.map((v) => v.rule)).toContain('R2');
+    expect(plain.problems.find((v) => v.rule === 'R2')!.message).toContain('60 h planned in 7 days');
+    const withBreaks = patternReport(longShort, [{ over: 5, minutes: 60 }, { over: 10, minutes: 120 }]);
+    expect(withBreaks.problems).toEqual([]);
+    expect(withBreaks.perWeek).toEqual([50, 20]);
   });
+});
 
-  it('a reserve worker without a station gets no shifts', () => {
-    expect(weekShifts([{ id: 'B-019', station_id: null, pair_slot: null }], '2026-11-02')).toEqual([]);
+describe('the kitchen example (times by weekday, unpaid breaks)', () => {
+  const kitchen = pattern('kitchen', '2026-11-02', [
+    null, W('09:00', '21:30'), W('09:00', '21:30'), null, null, W('09:00', '22:00'), W('09:00', '21:30'),
+    W('09:00', '21:30'), null, null, W('09:00', '21:30'), W('09:00', '23:00'), null, null]);
+  const breaks = [{ over: 5, minutes: 60 }, { over: 10, minutes: 120 }];
+  it('unpaid break: 1 h over 5 h, 2 h over 10 h, nothing up to 5 h', () => {
+    expect(breakMinutes(breaks, '09:00', '23:00')).toBe(120);
+    expect(breakMinutes(breaks, '09:00', '17:00')).toBe(60);
+    expect(breakMinutes(breaks, '18:00', '22:00')).toBe(0);
+  });
+  it('the shifts carry their own times and breaks; 09:00–23:00 counts as 12 h, so R1 is fine', () => {
+    const fri = gen(kitchen, 1, '2026-11-09', { breaks, closedOnHolidays: false }).find((s) => s.day === '2026-11-13')!;
+    expect(fri).toMatchObject({ start_time: '09:00', end_time: '23:00', break_minutes: 120 });
+  });
+  it('a 7-day window can reach 54.5 h (Sat–Fri), over 52 h — although no calendar week has more than 4 days', () => {
+    const r = patternReport(kitchen, breaks);
+    expect(r.perWeek).toEqual([42.5, 33]);
+    expect(r.problems.find((v) => v.rule === 'R2')!.message).toContain('54.5 h planned in 7 days');
+  });
+  it('closed on public holidays: no shift on 1 and 2 November', () => {
+    const p = pattern('every day', '2026-10-26', weeks('WWWWWWW'));
+    expect(days(gen(p, 1, '2026-10-26', { breaks: null, closedOnHolidays: true }))).not.toContain('Sun 1 Nov');
+  });
+});
+
+describe('reserves', () => {
+  it('a worker without a station or a pattern gets no shifts', () => {
+    expect(generateWeek([{ id: 'B-019', station_id: null, pattern_id: first.id, pattern_week: 1 }], [first], '2026-11-02', no)).toEqual([]);
+    expect(generateWeek([{ id: 'B-019', station_id: 'GR', pattern_id: null, pattern_week: 1 }], [first], '2026-11-02', no)).toEqual([]);
   });
 });

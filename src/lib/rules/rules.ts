@@ -4,7 +4,8 @@
 import { HOLIDAYS, addDays, dayLabel, isoDow } from '../dates';
 
 export type RuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R10' | 'R11' | 'R12';
-export type WorkShift = { id: string; worker_id: string | null; day: string; start_time: string; end_time: string; kind: string; rate: number; station_id?: string };
+// break_minutes = unpaid break inside the shift: it is not working time (Art. 122(1)), so hours count without it
+export type WorkShift = { id: string; worker_id: string | null; day: string; start_time: string; end_time: string; kind: string; rate: number; station_id?: string; break_minutes?: number };
 export type Violation = { rule: RuleId; article: string; level: 'error' | 'warning'; worker_id: string | null; days: string[]; message: string };
 
 // The rules table (same as in the thesis). Limits are in hours.
@@ -23,19 +24,21 @@ export const RULES: Record<RuleId, { title: string; article: string; limit?: num
 };
 
 const DAY = 1440; // minutes
-const working = (s: WorkShift) => s.kind !== 'sick' && s.kind !== 'leave' && s.worker_id !== null;
+const working = (s: WorkShift) => s.kind !== 'sick' && s.kind !== 'leave' && s.kind !== 'cancelled' && s.worker_id !== null;
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const dayStart = (day: string) => Date.parse(day + 'T00:00:00Z') / 60000;
 // A shift as [start, end) in minutes; an end at or before the start means it finishes the next day.
-type Times = Pick<WorkShift, 'day' | 'start_time' | 'end_time'>;
+type Times = Pick<WorkShift, 'day' | 'start_time' | 'end_time' | 'break_minutes'>;
 function span(s: Times) {
   const start = dayStart(s.day) + minutes(s.start_time);
   const length = (minutes(s.end_time) - minutes(s.start_time) + DAY) % DAY || DAY;
   return { start, end: start + length };
 }
-// Length of a shift in hours (also used by the month-end timesheet).
-export const hours = (s: Times) => { const { start, end } = span(s); return (end - start) / 60; };
-const nightMinutes = (s: WorkShift) => {
+// Hours worked in a shift: from start to end, minus the unpaid break (also used by the month-end timesheet).
+// Rest between shifts (R6, R7) uses start and end themselves.
+export const hours = (s: Times) => { const { start, end } = span(s); return (end - start - (s.break_minutes ?? 0)) / 60; };
+// Minutes of a shift between 22:00 and 06:00 (night work, Art. 117).
+export const nightMinutes = (s: Times) => {
   const { start, end } = span(s);
   let total = 0;
   for (let k = dayStart(s.day) - DAY; k <= dayStart(s.day) + DAY; k += DAY) { // nights 22:00–06:00 around the shift
@@ -61,8 +64,9 @@ export function checkWorker(shifts: WorkShift[], range?: { from: string; to: str
     // R10: public holiday, or work on a rest day the worker was not scheduled for (cover / lent), paid at least 2×
     if (HOLIDAYS.has(s.day) && s.rate < 2) out.push(v('R10', worker, [s.day], `public holiday paid ${s.rate}×, must be at least 2×`));
     else if ((s.kind === 'cover' || s.kind === 'lent') && s.rate < 2) out.push(v('R10', worker, [s.day], `extra shift on a rest day paid ${s.rate}×, must be at least 2×`));
-    // R11: night hours paid at least 1.5×. VERIFY: the law raises pay for the night hours only; we check the whole shift's rate.
-    if (nightMinutes(s) > 0 && s.rate < 1.5) out.push(v('R11', worker, [s.day], `${fmt(nightMinutes(s) / 60)} night hours paid ${s.rate}×, must be at least 1.5×`));
+    // R11: night hours are paid at least 1.5×. A warning, not an error: the night hours are listed apart in the
+    // month-end timesheet so payroll pays them. VERIFY: the extra pay is for the night hours only, not the whole shift.
+    if (nightMinutes(s) > 0 && s.rate < 1.5) out.push(v('R11', worker, [s.day], `${fmt(nightMinutes(s) / 60)} night hour(s) — pay them at least 1.5× (listed in the timesheet)`, 'warning'));
   }
 
   // R6 daily rest ≥ 11 h and R8 no two shifts in a row (back to back or overlapping)

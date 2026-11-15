@@ -1,15 +1,15 @@
 // The month-end timesheet: one line per worker with hours by type — never money (payroll does the money).
 // Pure TypeScript: shifts in → lines out, so it is tested on its own (timesheet.test.ts).
-import { checkAverage, hours, type WorkShift } from './rules/rules';
+import { checkAverage, hours, nightMinutes, type WorkShift } from './rules/rules';
 
 export type TsWorker = { id: string; code: string; full_name: string; station: string | null; status: string };
 // a shift of one of the branch's own workers; `branch` = letter of the branch where it was worked
 export type TsShift = WorkShift & { branch: string };
 export type TimesheetRow = {
   worker: TsWorker;
-  normal: number;        // hours at 1×
+  normal: number;        // hours at 1× (after unpaid breaks)
   double: number;        // hours at 2× in the own branch: public holiday or accepted cover on a rest day (Art. 144(1–2))
-  night: number;         // hours at 1.5×: night work (Art. 144(3)). VERIFY: overtime at 1.5× would land here too.
+  night: number;         // of all worked hours, those between 22:00 and 06:00 — payroll adds ≥ 1.5× for them (Art. 117, 144(3)). VERIFY: a break inside the night is not subtracted.
   lent: number;          // hours worked in another branch: paid by the own company, charged to the other on the lending act
   lentTo: string[];
   sickEmployer: number;  // sick days paid by the employer
@@ -60,12 +60,12 @@ export function timesheet(workers: TsWorker[], shifts: TsShift[], month: string,
       if (s.day < from || s.day > to || s.kind === 'sick') continue;
       if (s.kind === 'leave') { row.leave++; continue; }
       const h = hours(s);
+      row.night += nightMinutes(s) / 60;
       if (s.kind === 'lent' || s.branch !== home) { row.lent += h; if (!row.lentTo.includes(s.branch)) row.lentTo.push(s.branch); }
       else if (s.rate >= 2) row.double += h;
-      else if (s.rate >= 1.5) row.night += h;
       else row.normal += h;
     }
-    row.total = row.normal + row.double + row.night + row.lent;
+    row.total = row.normal + row.double + row.lent;   // night hours are part of these, listed apart for the extra pay
     row.avgWeek = Math.round((row.total / weeks) * 10) / 10;
     row.overAverage = checkAverage(mine, from, to).length > 0;
     return row;

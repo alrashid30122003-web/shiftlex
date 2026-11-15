@@ -1,8 +1,9 @@
-// "Move this shift to…": every possible worker with the result of the rules engine before anything is saved.
+// One shift, by hand: change its times, remove it, make it a leave day, mark it sick — or move it to someone else:
+// every possible worker with the result of the rules engine before anything is saved.
 // Green = lawful. Red = which rule it breaks, and, if there is one, a swap that makes it lawful.
 import { addDays, dayLabel, hm } from '@/lib/dates';
 import { checkChange, suggestSwap, tryMove, type WorkShift } from '@/lib/rules/rules';
-import { markSick, moveShift, swapShifts } from '@/app/schedule/actions';
+import { changeShift, markSick, moveShift, swapShifts } from '@/app/schedule/actions';
 import type { Shift, Worker } from './ScheduleGrid';
 
 export function MovePanel({ shift, workers, checkShifts, letter, monday, published, today }: {
@@ -22,6 +23,30 @@ export function MovePanel({ shift, workers, checkShifts, letter, monday, publish
     .sort((a, b) => Number(b.w.station_id === shift.station_id) - Number(a.w.station_id === shift.station_id)
       || Number(a.away) - Number(b.away) || a.problems.length - b.problems.length || a.w.full_name.localeCompare(b.w.full_name));
   const notice = checkChange(today, shift.day, 'reason given', published).filter((v) => v.level === 'warning');
+  const reasonField = published && (
+    <div className="mt-3">
+      <label htmlFor="reason" className="mb-1 block text-xs font-semibold">Reason (the week is published — Art. 115(2) needs one)</label>
+      <input id="reason" name="reason" required className="w-full rounded-lg border border-[#C9D3CE] px-3 py-2 text-sm" placeholder="e.g. Laima asked for an extra shift" />
+      {notice.map((v, i) => <p key={i} className="mt-1 text-xs font-semibold text-[#7A4B00]">⚠ R12 · {v.message}</p>)}
+    </div>
+  );
+
+  // A leave day: the only change is taking the leave away (the day becomes a rest day; a shift can then be added).
+  if (shift.kind === 'leave') return (
+    <form className="mb-4 rounded-xl border-[1.5px] border-[#0B6B5E] bg-white p-4">
+      <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
+      <input type="hidden" name="shift" value={shift.id} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-xs font-semibold text-[#0B6B5E]">Leave day</div>
+          <div className="text-lg font-bold">{shift.worker} · {dayLabel(shift.day)} · on leave</div>
+        </div>
+        <a href={`/schedule?branch=${letter}&week=${monday}`} className="text-sm font-semibold text-[#4B5A53] hover:underline">Cancel</a>
+      </div>
+      {reasonField}
+      <button formAction={changeShift.bind(null, 'remove')} className="mt-3 rounded-lg border border-[#C2412C] bg-white px-3 py-1.5 text-xs font-semibold text-[#8F2414]">Take the leave away (back to a rest day)</button>
+    </form>
+  );
 
   return (
     <form className="mb-4 rounded-xl border-[1.5px] border-[#0B6B5E] bg-white p-4">
@@ -29,23 +54,25 @@ export function MovePanel({ shift, workers, checkShifts, letter, monday, publish
       <input type="hidden" name="shift" value={shift.id} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold text-[#0B6B5E]">Move a shift</div>
+          <div className="text-xs font-semibold text-[#0B6B5E]">Change a shift</div>
           <div className="text-lg font-bold">{shift.worker} · {dayLabel(shift.day)} · {hm(shift.start_time)}–{hm(shift.end_time)} <span className="font-mono text-sm font-medium text-[#4B5A53]">{shift.zone}</span></div>
-          <div className="text-xs text-[#4B5A53]">Each name below is checked against R1–R8 and R10–R11 before anything is saved.</div>
+          <div className="text-xs text-[#4B5A53]">Every change is checked against R1–R8 and R10–R12 before anything is saved.</div>
         </div>
         <span className="flex items-center gap-3">
           <button formAction={markSick} formNoValidate className="rounded-lg border border-[#C2412C] px-3 py-1.5 text-xs font-semibold text-[#8F2414]">Mark sick (worker called in)</button>
           <a href={`/schedule?branch=${letter}&week=${monday}`} className="text-sm font-semibold text-[#4B5A53] hover:underline">Cancel</a>
         </span>
       </div>
-      {published && (
-        <div className="mt-3">
-          <label htmlFor="reason" className="mb-1 block text-xs font-semibold">Reason (the week is published — Art. 115(2) needs one)</label>
-          <input id="reason" name="reason" required className="w-full rounded-lg border border-[#C9D3CE] px-3 py-2 text-sm" placeholder="e.g. Laima asked for an extra shift" />
-          {notice.map((v, i) => <p key={i} className="mt-1 text-xs font-semibold text-[#7A4B00]">⚠ R12 · {v.message}</p>)}
-        </div>
-      )}
-      <ul className="mt-3 divide-y divide-[#EEF1EF] text-sm">
+      {reasonField}
+      <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-[#F3F5F4] px-3 py-2 text-sm">
+        <label className="text-xs font-semibold">Start<input name="start" type="time" defaultValue={hm(shift.start_time)} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1 text-sm font-normal" /></label>
+        <label className="text-xs font-semibold">End<input name="end" type="time" defaultValue={hm(shift.end_time)} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1 text-sm font-normal" /></label>
+        <button formAction={changeShift.bind(null, 'times')} className="rounded-lg bg-[#0B6B5E] px-3 py-1.5 text-xs font-semibold text-white">Save new times</button>
+        <button formAction={changeShift.bind(null, 'leave')} className="rounded-lg border border-[#C9D3CE] bg-white px-3 py-1.5 text-xs font-semibold">Make it a leave day</button>
+        <button formAction={changeShift.bind(null, 'remove')} className="rounded-lg border border-[#C2412C] bg-white px-3 py-1.5 text-xs font-semibold text-[#8F2414]">Remove this shift</button>
+      </div>
+      <div className="mt-3 text-xs font-semibold text-[#0B6B5E]">Or move it to someone else</div>
+      <ul className="mt-1 divide-y divide-[#EEF1EF] text-sm">
         {candidates.map(({ w, away, problems, swap }) => (
           <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="w-44 font-semibold">{w.full_name} <span className="font-mono text-xs font-medium text-[#4B5A53]">{w.code}</span></span>

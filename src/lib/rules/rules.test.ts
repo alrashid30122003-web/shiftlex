@@ -1,6 +1,14 @@
 // One test (or more) per Labour Code rule, then the demo story. Run: npm test
 import { describe, expect, it } from 'vitest';
-import { weekShifts } from '../rotation';
+import { generateWeek, type Pattern } from '../rotation';
+
+// the 4/3 rotation as two patterns (as branches B and C have it): slot 1 starts Mon–Thu, slot 2 Fri–Sun in week 44
+const d = { start: '10:00', end: '22:00' };
+const first: Pattern = { id: 'first', name: '4/3 first', weeks: 2, anchor: '2026-10-26', days: [d, d, d, d, null, null, null, d, d, d, null, null, null, null] };
+const second: Pattern = { id: 'second', name: '4/3 second', weeks: 2, anchor: '2026-10-26', days: [null, null, null, null, d, d, d, null, null, null, d, d, d, d] };
+const weekShifts = (people: { id: string; station_id: string; slot: number }[], monday: string) =>
+  generateWeek(people.map((p) => ({ id: p.id, station_id: p.station_id, pattern_id: p.slot === 1 ? 'first' : 'second', pattern_week: 1 })),
+    [first, second], monday, { breaks: null, closedOnHolidays: false });
 import { checkAll, checkAverage, checkChange, checkPublish, checkWorker, suggestSwap, tryMove, type WorkShift } from './rules';
 
 // a shift for worker w on day d, 10:00–22:00 planned at 1× unless told otherwise
@@ -39,7 +47,7 @@ describe('R3 absolute 60 h incl. overtime (Art. 114(2))', () => {
 describe('R4 average week ≤ 48 h over the accounting period (Art. 114(1), 119(3))', () => {
   const days = (from: number, n: number) => Array.from({ length: n }, (_, i) => `2026-11-${String(from + i).padStart(2, '0')}`);
   it('the 4/3 rotation averages 42 h', () => {
-    const shifts = weekShifts([{ id: 'L', station_id: 'FR', pair_slot: 1 }], '2026-11-02').concat(weekShifts([{ id: 'L', station_id: 'FR', pair_slot: 1 }], '2026-11-09'));
+    const shifts = weekShifts([{ id: 'L', station_id: 'FR', slot: 1 }], '2026-11-02').concat(weekShifts([{ id: 'L', station_id: 'FR', slot: 1 }], '2026-11-09'));
     expect(checkAverage(shifts.map((s) => sh('L', s.day)), '2026-11-02', '2026-11-15')).toEqual([]);
   });
   it('5 × 10 h every week = 50 h average fails', () => {
@@ -115,7 +123,7 @@ describe('R12 announced 7 days ahead, changes with reason + 2 working days (Art.
 });
 
 describe('the demo story: Paulius’s Friday to Laima (branch B, potato fryer, week 44)', () => {
-  const week44 = weekShifts([{ id: 'Laima', station_id: 'FR', pair_slot: 1 }, { id: 'Paulius', station_id: 'FR', pair_slot: 2 }], '2026-10-26')
+  const week44 = weekShifts([{ id: 'Laima', station_id: 'FR', slot: 1 }, { id: 'Paulius', station_id: 'FR', slot: 2 }], '2026-10-26')
     .map((s) => ({ ...sh(s.worker_id, s.day, '10:00', '22:00', 'planned', s.rate), station_id: s.station_id }));
   const range = { from: '2026-10-26', to: '2026-11-01' };
 

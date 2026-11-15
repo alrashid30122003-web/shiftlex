@@ -5,7 +5,7 @@
 // After a decline or an expired offer, the next candidate IN THE BRANCH is asked automatically. Lending is never automatic.
 import type { Query } from './db';
 import { addDays, dayLabel } from './dates';
-import { checkWorker, type Violation, type WorkShift } from './rules/rules';
+import { checkWorker, hours, type Violation, type WorkShift } from './rules/rules';
 
 // The system's own login (seed.sql): automatic steps are done and logged as "ShiftLex (automatic)".
 export const SYSTEM_USER = '00000000-0000-0000-0000-000000000001';
@@ -20,7 +20,7 @@ type Person = { id: string; code: string; full_name: string; branch: string; bra
 
 export async function loadCover(q: Query, coverId: string) {
   const [cover] = await q(
-    `select c.*, sh.station_id, sh.day, sh.start_time, sh.end_time, sh.rate, sh.worker_id as taken_by, st.code as station_code,
+    `select c.*, sh.station_id, sh.day, sh.start_time, sh.end_time, sh.rate, sh.break_minutes, sh.worker_id as taken_by, st.code as station_code,
             st.name as station, b.letter as branch, b.letter || '-' || st.code as zone, sick.worker_id as sick_worker
      from covers c join shifts sh on sh.id = c.open_shift_id join stations st on st.id = sh.station_id
      join branches b on b.id = c.branch_id left join shifts sick on sick.id = c.sick_shift_id where c.id = $1`, [coverId]);
@@ -46,11 +46,11 @@ export async function rankCandidates(q: Query, coverId: string): Promise<Candida
     const theirs = shifts.filter((s) => s.worker_id === p.id);
     const away = theirs.some((s) => (s.kind === 'sick' || s.kind === 'leave') && (s.day === c.day || s.day === addDays(c.day, -1)));
     const cover: WorkShift = { id: 'cover', worker_id: p.id, day: c.day, start_time: c.start_time, end_time: c.end_time,
-      kind: p.tier === 3 ? 'lent' : 'cover', rate: Math.max(Number(c.rate), 2), station_id: c.station_id };
+      kind: p.tier === 3 ? 'lent' : 'cover', rate: Math.max(Number(c.rate), 2), station_id: c.station_id, break_minutes: c.break_minutes };
     const problems = checkWorker([...theirs, cover], { from: c.day, to: c.day }).filter((v) => v.level === 'error');
     const week = theirs.filter((s) => s.day > addDays(c.day, -7) && s.day < addDays(c.day, 7) && s.kind !== 'sick');
     return { id: p.id, code: p.code, full_name: p.full_name, branch: p.branch, branch_id: p.branch_id, tier: p.tier, tierLabel: p.tierLabel,
-      hours: week.length * 12, away, problems, asked: asked.find((a) => a.worker_id === p.id)?.status ?? null };
+      hours: week.reduce((h, s) => h + hours(s), 0), away, problems, asked: asked.find((a) => a.worker_id === p.id)?.status ?? null };
   }).sort((a, b) => a.tier - b.tier || Number(a.away) - Number(b.away) || a.problems.length - b.problems.length || a.hours - b.hours || a.code.localeCompare(b.code));
 }
 

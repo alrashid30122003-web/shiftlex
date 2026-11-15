@@ -9,7 +9,7 @@ import { CoverPanel } from '@/components/CoverPanel';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { DEMO_TODAY, addDays, dayLabel, isoWeek, mondayOf, weekDays, weekRange } from '@/lib/dates';
 import { RULES, checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
-import { answerLending, generateWeek, moveClock, publishWeek } from './actions';
+import { addShift, answerLending, generateWeek, moveClock, publishWeek } from './actions';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
@@ -29,23 +29,24 @@ async function coverData(q: Query, openShiftId: string) {
 
 // Manager: own branch only (the database refuses anything else). General manager: ?branch=A|B|C.
 // Any week: ?week=YYYY-MM-DD (its Monday). Default = demo week 44.
-export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ branch?: string; week?: string; msg?: string; move?: string; cover?: string }> }) {
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ branch?: string; week?: string; msg?: string; move?: string; cover?: string; add?: string }> }) {
   const s = await requireRole('manager', 'gm');
   const params = await searchParams;
   const letter = branchLetterFor(s, params.branch);
   const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(params.week ?? '') ? params.week! : '2026-10-26');
   const days = weekDays(monday);
   const data = await asUser(s.userId, async (q) => {
-    const [branch] = await q('select b.id, b.name, c.name as company from branches b join companies c on c.id = b.company_id where b.letter = $1', [letter]);
+    const [branch] = await q(`select b.id, b.name, c.name as company, to_char(b.open_time, 'HH24:MI') as open_time, to_char(b.close_time, 'HH24:MI') as close_time
+                              from branches b join companies c on c.id = b.company_id where b.letter = $1`, [letter]);
     if (!branch) return null;
     return {
       branch,
-      stations: await q<Station>('select id, code, name, sort from stations where branch_id = $1', [branch.id]),
-      workers: await q<Worker>("select id, code, full_name, station_id, pair_slot from v_workers where branch_id = $1 and status = 'active'", [branch.id]),
+      stations: await q<Station>('select id, code, name, sort, headcount from stations where branch_id = $1', [branch.id]),
+      workers: await q<Worker>("select id, code, full_name, station_id, pattern, pattern_week from v_workers where branch_id = $1 and status = 'active'", [branch.id]),
       shifts: await q<Shift>('select * from v_shifts where branch = $1 and day between $2 and $3', [letter, days[0], days[6]]),
       // for the rules engine: this branch's workers a week before and after too (rolling 7-day windows cross weeks)
       checkShifts: await q<WorkShift>(
-        `select id, worker_id, day, start_time, end_time, kind, rate, station_id from v_shifts
+        `select id, worker_id, day, start_time, end_time, kind, rate, station_id, break_minutes from v_shifts
          where worker_id in (select id from workers where branch_id = $1) and day between $2 and $3`, [branch.id, addDays(days[0], -7), addDays(days[6], 7)]),
       week: (await q('select generated_at, published_at from schedule_weeks where branch_id = $1 and week_start = $2', [branch.id, monday]))[0],
       clock: (await q("select to_char(app_now() at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t"))[0].t as string,
@@ -62,18 +63,23 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const { branch, stations, workers: own, shifts, checkShifts, week, clock, approvals, away, cover } = data;
   // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
-    .map((x) => ({ id: x.worker_id!, code: x.worker_code!, full_name: x.worker!, station_id: x.station_id, pair_slot: null,
+    .map((x) => ({ id: x.worker_id!, code: x.worker_code!, full_name: x.worker!, station_id: x.station_id,
       tag: x.worker_code!.startsWith(letter) ? 'Archived' : `Lent from ${x.worker_code![0]}` }))
     .filter((w, i, all) => all.findIndex((v) => v.id === w.id) === i)];
   const violations = [...checkAll(checkShifts, { from: days[0], to: days[6] }), ...(week?.published_at ? checkPublish(week.published_at, monday) : [])];
   const errors = violations.filter((v) => v.level === 'error');
-  // every station needs one person every day: days where nobody works it and no open shift is waiting for cover
+  // every station needs `headcount` people every day: days with fewer (an open shift waiting for cover counts as covered)
+  const planned = (st: Station, d: string) => shifts.filter((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave').length;
   const gaps = shifts.length === 0 ? [] : stations
-    .map((st) => ({ st, days: days.filter((d) => !shifts.some((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave')) }))
+    .map((st) => ({ st, days: days.filter((d) => planned(st, d) < (st.headcount ?? 1)) }))
     .filter((g) => g.days.length > 0);
   const gapDays = gaps.reduce((n, g) => n + g.days.length, 0);
+  // adding a shift by hand: ?add=<worker id>_<day>, only for a day from today on where that person has nothing yet
+  const [addWorker, addDay] = (params.add ?? '').split('_');
+  const adding = workers.find((w) => w.id === addWorker && w.station_id) && days.includes(addDay) && addDay >= DEMO_TODAY
+    && !shifts.some((x) => x.worker_id === addWorker && x.day === addDay) ? { worker: workers.find((w) => w.id === addWorker)!, day: addDay } : null;
   const who = (id: string | null) => workers.find((w) => w.id === id);
-  const moving = shifts.find((x) => x.id === params.move && x.worker_id && x.kind === 'planned' && x.day >= DEMO_TODAY);
+  const moving = shifts.find((x) => x.id === params.move && x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= DEMO_TODAY);
   const open = shifts.filter((x) => x.worker_id === null).length;
   const sick = shifts.filter((x) => x.kind === 'sick').length;
   const link = (m: string) => `/schedule?branch=${letter}&week=${m}`;
@@ -145,7 +151,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             <div className="ml-auto flex gap-2">
               <form action={generateWeek}>
                 <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
-                <button className="rounded-lg border border-[#0B6B5E] bg-white px-4 py-2 text-sm font-semibold text-[#0B6B5E]">Generate from rotation</button>
+                <button className="rounded-lg border border-[#0B6B5E] bg-white px-4 py-2 text-sm font-semibold text-[#0B6B5E]">Generate from patterns</button>
               </form>
               {week?.generated_at && (
                 <form action={publishWeek}>
@@ -159,9 +165,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
 
         {gaps.length > 0 && (
           <div className="mb-4 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-2.5 text-sm text-[#8F2414]">
-            <div className="font-semibold">Nobody is planned at {gaps.length === 1 ? 'one station' : `${gaps.length} stations`} on some days</div>
-            {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code}: {g.days.map(dayLabel).join(', ')}</div>)}
-            <div className="mt-1 text-xs">Usually a pair slot is empty (someone archived or not yet added). Add a worker on the Staff page with that station and slot, then generate again — or move a shift here.</div>
+            <div className="font-semibold">Too few people planned at {gaps.length === 1 ? 'one station' : `${gaps.length} stations`} on some days</div>
+            {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code} (needs {g.st.headcount ?? 1}): {g.days.map((d) => `${dayLabel(d)} ${planned(g.st, d)}/${g.st.headcount ?? 1}`).join(', ')}</div>)}
+            <div className="mt-1 text-xs">Give someone that station and a pattern whose days fit (Staff page) and generate again — or click a rest day to add a shift by hand.</div>
           </div>
         )}
 
@@ -183,17 +189,39 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {shifts.length === 0 && !week?.published_at && (
           <form action={generateWeek} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border-[1.5px] border-dashed border-[#0B6B5E] bg-white px-4 py-3 text-sm">
             <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
-            <span><b>Week {isoWeek(monday)} has no shifts yet.</b> Fill it from each person’s station and slot, check it, then publish.</span>
+            <span><b>Week {isoWeek(monday)} has no shifts yet.</b> Fill it from each person’s work pattern, check it, change single days by hand, then publish.</span>
             <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Generate week {isoWeek(monday)}</button>
+          </form>
+        )}
+
+        {adding && (
+          <form className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border-[1.5px] border-[#0B6B5E] bg-white p-4 text-sm">
+            <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
+            <div className="w-full">
+              <div className="text-xs font-semibold text-[#0B6B5E]">Add a shift by hand</div>
+              <div className="text-lg font-bold">{adding.worker.full_name} · {dayLabel(adding.day)}</div>
+              <div className="text-xs text-[#4B5A53]">Checked against the Labour Code before it is saved. The unpaid break is set from the branch setting (Patterns page).</div>
+            </div>
+            <label className="text-xs font-semibold">Station
+              <select name="station" defaultValue={adding.worker.station_id ?? ''} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal">
+                {stations.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold">Start<input name="start" type="time" required defaultValue={branch.open_time} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
+            <label className="text-xs font-semibold">End<input name="end" type="time" required defaultValue={branch.close_time} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
+            {week?.published_at && <label className="text-xs font-semibold">Reason (published week)<input name="reason" required className="mt-0.5 block w-64 rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" placeholder="e.g. extra cook for a big booking" /></label>}
+            <button formAction={addShift.bind(null, adding.worker.id, adding.day)} className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Add shift</button>
+            <a href={`/schedule?branch=${letter}&week=${monday}`} className="py-2 text-sm font-semibold text-[#4B5A53] hover:underline">Cancel</a>
           </form>
         )}
 
         {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} letter={letter} monday={monday} published={!!week?.published_at} today={DEMO_TODAY} />}
 
         <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} violations={violations} selected={moving?.id}
-          moveHref={(x) => (x.worker_id && x.kind === 'planned' && x.day >= DEMO_TODAY ? `/schedule?branch=${letter}&week=${monday}&move=${x.id}` : null)}
-          coverHref={(x) => `/schedule?branch=${letter}&week=${monday}&cover=${x.id}`} />
-        <p className="mt-4 text-xs text-[#4B5A53]">Generate fills the week from the 4/3 pair rotation; Publish stamps the time it was announced (Art. 115(2)). Every shift is checked by the rules engine (src/lib/rules) over rolling 7-day windows, including the week before and after.</p>
+          moveHref={(x) => (x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= DEMO_TODAY ? `/schedule?branch=${letter}&week=${monday}&move=${x.id}` : null)}
+          coverHref={(x) => `/schedule?branch=${letter}&week=${monday}&cover=${x.id}`}
+          addHref={(wid, d) => (d >= DEMO_TODAY ? `/schedule?branch=${letter}&week=${monday}&add=${wid}_${d}` : null)} />
+        <p className="mt-4 text-xs text-[#4B5A53]">Generate fills the week from each person’s work pattern (drawn on the Patterns page); single days can be added, changed or removed by hand. Publish stamps the time it was announced (Art. 115(2)). Every shift is checked by the rules engine over rolling 7-day windows, including the week before and after.</p>
       </main>
     </>
   );

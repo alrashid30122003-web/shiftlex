@@ -20,12 +20,14 @@ npm run dev
 
 Open **http://localhost:3000** → the Log in page. Click a demo account (password for all: `demo-demo`). Stop with **Ctrl + C**.
 
+If PowerShell answers "running scripts is disabled on this system", type `npm.cmd run dev` instead (same thing, no setting changed).
+
 ## Useful commands
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (55): rotation, rules engine, security, both step 4 stories, the timesheet and the month-end close. All should be green |
+| `npm test` | Runs all automatic tests (62): work patterns, rules engine, security, both step 4 stories, the timesheet, the month-end close and the patterns in the database. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -61,14 +63,37 @@ To look inside the database: open **pgAdmin 4** (installed with PostgreSQL) → 
 |---|---|
 | Asta → **Schedule** | Week 44, green "Published 19 Oct" badge, no buttons (a published week is locked) |
 | **Week 45 →** | "Not generated", empty grid |
-| **Generate from rotation** | "Week 45 generated … 63 new shifts" (9 stations × 7 days). Jonas Mon–Wed, Eglė Thu–Sun (Thursday moved), Mon 2 Nov shows 2× (holiday) |
+| **Generate from patterns** | "Week 45 generated from the work patterns: 63 new shifts" (9 stations × 7 days). Jonas Mon–Wed, Eglė Thu–Sun (Thursday moved), Mon 2 Nov shows 2× (holiday) |
 | **Publish week 45** | Green "Published …" badge; the message says it is less than 7 days ahead (Art. 115(2)) |
 | **Staff** → Add a worker "Marta K.", station "No station (reserve)" | "Added Marta K. with code B-019"; on the schedule she is under "Not on a station yet" |
-| Add another with station Grill, slot 1 | Refused: "That slot already belongs to Jonas P." |
+| Add another with station Grill, pattern "4/3 rotation · first half", start week 1 | "Added … Generate the next week to give them shifts." She now works the same days as Jonas |
 | Svetlana P. in the list | Red badge "permit 2026-11-05 · … d left" (non-EU, under 1 month) |
 | Archive Marta K., then add another worker | Marta under "Archived (1)"; the new one gets **B-020**, never B-019 again |
 
 Afterwards run `npm run db:reset` to get the clean demo back.
+
+## Check: work patterns (every restaurant draws its own schedule)
+
+A **work pattern** is a cycle of 1–6 weeks; each day is a rest day or a shift with its own times. Every worker gets a
+pattern and the week of the cycle they start in — a pair shares one pattern, one person in week 1, the partner in week 2.
+Branch A uses **Long / short week** (week 1 Mon, Tue, Fri, Sat, Sun; week 2 Wed, Thu; 10:00–22:00); B and C keep the 4/3 rotation.
+
+| Click | You should see |
+|---|---|
+| **Jovita** → **Patterns** (top menu) | Branch settings (unpaid breaks, closed on public holidays), "Long / short week" with 18 workers, and 7 examples to copy |
+| Look at "Long / short week" | Red **R2** "60 h planned in 7 days" — 5 × 12 h with no unpaid break is over the 52 h limit |
+| Unpaid breaks → "1 h unpaid over 5 h, 2 h over 10 h" → **Save** | Week 1 becomes 50 h, week 2 20 h: "✓ Legal for one person following it" |
+| **Copy to Molas Grill LT** under an example → **Edit** it → change a day → **Save pattern** | The copy is checked at once (e.g. 08:00–23:00 → R1 13 h shift, R6 only 10 h rest) |
+| **Archive** "Long / short week" | Refused: "18 worker(s) still follow this pattern" (archive the copy instead: it works) |
+| **Staff** | Each worker shows "Long / short week · starts week 1/2"; **Change** has station, pattern and start week |
+| **Schedule** → **Week 45 →** → **Generate week 45** | 63 shifts, "10 h after break" in each cell, Mon 2 Nov at 2× |
+| The red list | R2 for the week-2 people: 56 h from Fri 30 Oct to Thu 5 Nov. Week 44 was made with the old rotation and without breaks; the check looks across the weeks, so the change-over is caught |
+| Click a **rest** cell | "Add a shift by hand". 10:00–22:00 for a week-1 person is refused (R2 60 h); 10:00–12:00 is added ("All rules pass") |
+| Click a shift | "Change a shift": **Save new times** (checked again), **Make it a leave day**, **Remove this shift** (kept in the history) — or move it to someone |
+| Remove one | "Too few people planned … Grill A-GR (needs 1): Tue 3 0/1" |
+| Click a **leave** cell | "Take the leave away (back to a rest day)" |
+
+`npm run db:reset` afterwards (or tell the chat to put the test back).
 
 ## Check: step 3 (Labour Code rules engine)
 
@@ -138,6 +163,7 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - `npm` is "not recognized" → close and reopen VS Code (it reads the new PATH), or restart the computer.
 - "connect ECONNREFUSED 127.0.0.1:5432" → PostgreSQL is not running: Windows Start → **Services** → `postgresql-x64-18` → Start.
 - "password authentication failed" → the passwords in `.env.local` do not match; ask in the chat.
+- "An unexpected Turbopack error … failed to create junction point … Access is denied" → Windows (OneDrive) refuses the folder link Next.js makes for the database driver. `next.config.ts` already avoids it in development by bundling `pg`; if it comes back, stop the website, delete the `.next` folder and start again.
 - Anything else: copy the exact message into the chat.
 
 ## What was built (for the thesis, chapter 3)
@@ -151,8 +177,8 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - **Audit log:** a trigger writes every insert/update of workers, stations, shifts and weeks, with who did it.
 
 **Website (`src/`)**
-- `lib/db.ts` the only door to the database · `lib/session.ts` who is logged in, `requireRole` · `lib/dates.ts` ISO weeks and Lithuanian public holidays (Art. 123(1)) · `lib/rotation.ts` the 4/3 pair rotation as a pure function, 2× on holidays.
-- Pages: `login`, `me` (worker), `schedule` (any week, **Generate from rotation**, **Publish** with timestamp and the 7-day check, Art. 115(2)), `staff` (add/archive worker, add station, residence-permit badges: 4 months = renew, 1 month = urgent), `branches` (general manager).
+- `lib/db.ts` the only door to the database · `lib/session.ts` who is logged in, `requireRole` · `lib/dates.ts` ISO weeks and Lithuanian public holidays (Art. 123(1)) · `lib/rotation.ts` work patterns as pure functions: which day of the cycle a date is, the week's shifts with unpaid breaks, 2× on holidays (or closed), the law check of a pattern and its coverage.
+- Pages: `login`, `me` (worker), `schedule` (any week, **Generate from patterns**, add / change / remove / leave by hand, **Publish** with timestamp and the 7-day check, Art. 115(2)), `patterns` (draw, copy, check, archive patterns; branch break setting), `staff` (add/archive worker, add station, residence-permit badges: 4 months = renew, 1 month = urgent), `branches` (general manager).
 
 **Rules engine (`src/lib/rules/rules.ts`) — step 3**
 - Pure TypeScript: shifts in → list of broken rules out (rule, Labour Code article, error/warning, days, message). No database or screen inside, so every rule is tested on its own.
@@ -178,10 +204,17 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - `src/app/month` (page + Close button), `src/app/documents/[id]` (download; the database decides who may read a file). The receiving branch's manager can read the lending act, nothing else of the other branch.
 - Open questions marked `VERIFY` in the code: how a "sick period" is counted, the official content of NP-SD2, the legal form of the lending act.
 
+**Work patterns (15 Nov 2026) — any restaurant's schedule, not only the 4/3 rotation**
+- Database (migration `20261115100000_patterns`): table `patterns` (name, 1–6 weeks, 7 × weeks days each `null` or `{start, end}`, an anchor Monday; `branch_id` null = shared example). Workers get `pattern_id` + `pattern_week` (start week). Stations get `headcount` (people needed a day). Branches get `break_rule` (unpaid breaks) and `closed_on_holidays`. Shifts get `break_minutes` and the kind `cancelled` (a removed shift stays in the history, hidden from the schedule).
+- Row-level security: a manager reads the shared examples and their own branch's patterns and can only add or change their own branch's; the general manager all.
+- Breaks are not working time (Art. 122(1)): hours, the rules engine and the timesheet count `end − start − break`. Night hours (22–06) are a part of the total, listed for the 1.5× pay (R11 is a warning).
+- 7 shared examples: 4/3 rotation (two halves), Long / short week, a 2-week kitchen cycle with Friday and Saturday times of their own, weekend part-time, 1 day on / 1 day off, Monday–Friday 08–17.
+- Found with a real restaurant's schedule (Excel, not imported): 12 h shifts on a long week are 60 h without breaks (R2), 50 h with them; and a 7-day window that crosses two calendar weeks can reach 54.5 h although each calendar week is legal — why the check uses rolling windows.
+
 **Tests (`npm test`)**
-- `lib/rotation.test.ts` (8): Thursday moves, each station covered exactly once a day, 42 h average, holidays 2×.
+- `lib/rotation.test.ts` (12): the 4/3 rotation as two patterns, long / short weeks (R2 without breaks, legal with them), the kitchen example (Fri 09–23 has a 2 h break; a window across two weeks breaks R2), closed on holidays, reserves.
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
-- `lib/timesheet.test.ts` (10): the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
+- `lib/timesheet.test.ts` (11): unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
 - `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
-- `lib/story.test.ts` (4): story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
+- `lib/story.test.ts` (6): branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

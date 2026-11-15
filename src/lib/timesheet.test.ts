@@ -57,16 +57,20 @@ describe('sick days: employer pays the first two of a period, Sodra from the thi
 });
 
 describe('other columns', () => {
-  it('leave days, night hours at 1.5× and R4 (average above 48 h a week)', () => {
+  it('leave days, night hours (part of the total) and R4 (average above 48 h a week)', () => {
     const everyDay = Array.from({ length: 31 }, (_, i) => sh('Busy', oct(i + 1), 'planned', 1, 'B', '10:00', '18:00')); // 31 × 8 h = 56 h a week
     const rows = timesheet([worker('Busy'), worker('Night'), worker('Off')],
       [...everyDay, sh('Night', oct(5), 'planned', 1.5, 'B', '18:00', '02:00'), sh('Off', oct(6), 'leave')], '2026-10', 'B');
     expect(line(rows, 'Busy')).toMatchObject({ total: 248, avgWeek: 56, overAverage: true });
-    expect(line(rows, 'Night')).toMatchObject({ night: 8, normal: 0, overAverage: false });
+    expect(line(rows, 'Night')).toMatchObject({ normal: 8, night: 4, total: 8, overAverage: false });   // 18:00–02:00: 4 h after 22:00
     expect(line(rows, 'Off')).toMatchObject({ leave: 1, total: 0 });
   });
   it('an archived worker appears only while they still have hours in the month', () => {
     const rows = timesheet([worker('Gone', 'archived'), worker('Left', 'archived')], [sh('Left', oct(2))], '2026-10', 'B');
     expect(rows.map((r) => r.worker.id)).toEqual(['Left']);
+  });
+  it('unpaid breaks are not working time: 09:00–23:00 with a 2 h break counts 12 h', () => {
+    const rows = timesheet([worker('K')], [{ ...sh('K', oct(9), 'planned', 1, 'B', '09:00', '23:00'), break_minutes: 120 }], '2026-10', 'B');
+    expect(line(rows, 'K')).toMatchObject({ normal: 12, night: 1, total: 12 });
   });
 });

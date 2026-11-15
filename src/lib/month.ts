@@ -18,7 +18,7 @@ export async function loadMonth(q: Query, letter: string, month: string) {
   const workers = await q<TsWorker>('select id, code, full_name, station, status from v_workers where branch_id = $1 order by seq', [branch.id]);
   // the branch's own people wherever they worked, starting two weeks early (a sick period may have begun last month)
   const shifts = await q<TsShift & { zone: string; worker: string; worker_code: string }>(
-    `select id, worker_id, day, start_time, end_time, kind, rate, station_id, branch, zone, worker, worker_code from v_shifts
+    `select id, worker_id, day, start_time, end_time, kind, rate, station_id, branch, zone, worker, worker_code, break_minutes from v_shifts
      where worker_id in (select id from workers where branch_id = $1) and day between $2 and $3`, [branch.id, addDays(from, -14), to]);
   const rows = timesheet(workers, shifts, month, letter);
 
@@ -28,11 +28,11 @@ export async function loadMonth(q: Query, letter: string, month: string) {
   const sick: SickLine[] = sickOnly.map((d) => ({ ...d, due: due.find((x) => x.day === d.day)?.due ?? '' }));
 
   // lent out = our people in another branch; lent in = another branch's people here
-  const line = (s: { day: string; start_time: string; end_time: string; rate: number; zone: string; worker: string; worker_code: string }): LendingLine =>
+  const line = (s: { day: string; start_time: string; end_time: string; rate: number; zone: string; worker: string; worker_code: string; break_minutes?: number }): LendingLine =>
     ({ day: s.day, code: s.worker_code, name: s.worker, zone: s.zone, hours: hours(s), rate: s.rate, from: s.worker_code[0], to: s.zone[0] });
   const lentOut = shifts.filter((s) => s.kind === 'lent' && s.day >= from).sort((a, b) => a.day.localeCompare(b.day)).map(line);
   const lentIn = (await q<TsShift & { zone: string; worker: string; worker_code: string }>(
-    `select day, start_time, end_time, rate, zone, worker, worker_code from v_shifts
+    `select day, start_time, end_time, rate, zone, worker, worker_code, break_minutes from v_shifts
      where branch = $1 and kind = 'lent' and day between $2 and $3 order by day`, [letter, from, to])).map(line);
 
   const [closed] = await q('select id, closed_at, sent_to, totals from month_closes where branch_id = $1 and month = $2', [branch.id, from]);

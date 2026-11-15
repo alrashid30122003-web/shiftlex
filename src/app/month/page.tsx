@@ -60,7 +60,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             <thead>
               <tr className="border-b border-[#EEF1EF] text-xs text-[#4B5A53]">
                 <th className="px-4 py-2 text-left font-semibold">Code</th><th className="px-2 py-2 text-left font-semibold">Name</th>
-                <th className={th}>Hours 1×</th><th className={th}>Hours 2×</th><th className={th}>Night 1.5×</th><th className={th}>Lent hours</th>
+                <th className={th}>Hours 1×</th><th className={th}>Hours 2×</th><th className={th}>of which night</th><th className={th}>Lent hours</th>
                 <th className={th}>Sick days · employer</th><th className={th}>Sick days · Sodra</th><th className={th}>Leave days</th>
                 <th className={th}>Total hours</th><th className={`${th} pr-4`}>Avg / week</th>
               </tr>
@@ -89,7 +89,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-[#4B5A53]">Hours by type, never money — payroll calculates the pay. 2× = public holiday or accepted cover on a rest day (Art. 144). Average per week is checked against 48 h (R4, Art. 114(1), 119(3)).</p>
+        <p className="mt-2 text-xs text-[#4B5A53]">Hours after unpaid breaks, by type, never money — payroll calculates the pay. 2× = public holiday or accepted cover on a rest day (Art. 144). Night = the hours between 22:00 and 06:00, paid at least 1.5× (Art. 117). Average per week is checked against 48 h (R4, Art. 114(1), 119(3)).</p>
 
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
           <section className="rounded-xl border border-[#DCE3DF] bg-white p-4">

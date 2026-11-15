@@ -3,8 +3,8 @@
 import { redirect } from 'next/navigation';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser, type Query, type Row } from '@/lib/db';
-import { weekShifts, type RotaWorker } from '@/lib/rotation';
-import { DEMO_TODAY, addDays, dayLabel, isoWeek, mondayOf } from '@/lib/dates';
+import { breakMinutes, generateWeek as fromPatterns, type Pattern, type PatternWorker } from '@/lib/rotation';
+import { DEMO_TODAY, HOLIDAYS, addDays, dayLabel, isoWeek, mondayOf } from '@/lib/dates';
 import { checkChange, checkPublish, checkWorker, type WorkShift } from '@/lib/rules/rules';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
@@ -32,20 +32,25 @@ async function onWeek(form: FormData, work: (q: Query, w: Week) => Promise<strin
   redirect(`/schedule?branch=${letter}&week=${monday}&msg=${encodeURIComponent(text)}${cover ? `&cover=${cover}` : ''}`);
 }
 
-// Creates the week's shifts from the 4/3 rotation. Shifts that already exist are left alone, so pressing twice is harmless.
+// Creates the week's shifts from each worker's pattern. Shifts that already exist (or were removed) are left alone,
+// so pressing twice is harmless and changes made by hand stay.
 export async function generateWeek(form: FormData) {
   await onWeek(form, async (q, { monday, branchId, week }) => {
     if (week?.published_at) return 'This week is already published. Changes now need a reason and 2 working days’ notice (Art. 115(2)).';
-    const workers = await q<RotaWorker>("select id, station_id, pair_slot from workers where branch_id = $1 and status = 'active'", [branchId]);
-    const rows = weekShifts(workers, monday);
+    const [branch] = await q('select break_rule, closed_on_holidays from branches where id = $1', [branchId]);
+    const workers = await q<PatternWorker>("select id, station_id, pattern_id, pattern_week from workers where branch_id = $1 and status = 'active'", [branchId]);
+    const patterns = await q<Pattern>('select id, name, weeks, days, anchor::text as anchor from patterns where branch_id = $1', [branchId]);
+    const rows = fromPatterns(workers, patterns, monday, { breaks: branch.break_rule, closedOnHolidays: branch.closed_on_holidays });
     const added = await q(
-      `insert into shifts (station_id, worker_id, day, rate)
-       select * from unnest($1::uuid[], $2::uuid[], $3::date[], $4::numeric[])
+      `insert into shifts (station_id, worker_id, day, start_time, end_time, rate, break_minutes)
+       select * from unnest($1::uuid[], $2::uuid[], $3::date[], $4::time[], $5::time[], $6::numeric[], $7::smallint[])
        on conflict (station_id, day, worker_id) do nothing returning id`,
-      [rows.map((r) => r.station_id), rows.map((r) => r.worker_id), rows.map((r) => r.day), rows.map((r) => r.rate)]);
+      [rows.map((r) => r.station_id), rows.map((r) => r.worker_id), rows.map((r) => r.day), rows.map((r) => r.start_time),
+       rows.map((r) => r.end_time), rows.map((r) => r.rate), rows.map((r) => r.break_minutes)]);
     await q(`insert into schedule_weeks (branch_id, week_start, generated_at) values ($1, $2, app_now())
              on conflict (branch_id, week_start) do update set generated_at = excluded.generated_at`, [branchId, monday]);
-    return `Week ${isoWeek(monday)} generated from the rotation: ${added.length} new shifts.`;
+    const without = workers.filter((w) => !w.pattern_id || !w.station_id).length;
+    return `Week ${isoWeek(monday)} generated from the work patterns: ${added.length} new shifts.${without ? ` ${without} worker(s) have no station or pattern yet (Staff page).` : ''}`;
   });
 }
 
@@ -65,7 +70,7 @@ export async function publishWeek(form: FormData) {
 // The shifts the rules engine needs around a day: everyone involved, a week before and after (rolling windows).
 async function shiftsAround(q: Query, workerIds: string[], day: string) {
   return q<WorkShift>(
-    `select id, worker_id, day, start_time, end_time, kind, rate, station_id from v_shifts
+    `select id, worker_id, day, start_time, end_time, kind, rate, station_id, break_minutes from v_shifts
      where worker_id = any($1::uuid[]) and day between $2 and $3`, [workerIds, addDays(day, -7), addDays(day, 7)]);
 }
 
@@ -160,5 +165,70 @@ export async function moveClock(minutes: number, form: FormData) {
   }, async () => {
     const done = await asUser(SYSTEM_USER, (q) => runEscalation(q));
     return done.length ? ` Automatic: ${done.join(' · ')}`.replace(/\.?$/, '.') : ' Nothing automatic was due.';
+  });
+}
+
+// ---------- changing single days by hand ----------
+const time = (v: FormDataEntryValue | null) => (/^\d{2}:\d{2}$/.test(String(v ?? '')) ? String(v) : '');
+const branchBreaks = async (q: Query, branchId: string) => (await q('select break_rule from branches where id = $1', [branchId]))[0].break_rule;
+
+// Add a shift for one person on one day (bound to the button: the worker and the day). Checked like a move.
+export async function addShift(workerId: string, day: string, form: FormData) {
+  const start = time(form.get('start')), end = time(form.get('end')), stationId = String(form.get('station') ?? '');
+  const reason = String(form.get('reason') ?? '').trim();
+  await onWeek(form, async (q, { week, branchId }) => {
+    const [w] = await q('select full_name from v_workers where id = $1', [workerId]);
+    if (!w || !stationId) return 'Worker or station not found.';
+    if (!start || !end) return 'Give a start and an end time.';
+    if (day < DEMO_TODAY) return 'Days in the past cannot be changed.';
+    const breaks = breakMinutes(await branchBreaks(q, branchId), start, end);
+    const rate = HOLIDAYS.has(day) ? 2 : 1;
+    const around = await shiftsAround(q, [workerId], day);
+    const added: WorkShift = { id: 'new', worker_id: workerId, day, start_time: start, end_time: end, kind: 'planned', rate, station_id: stationId, break_minutes: breaks };
+    const { refuse, warn } = judge([...around, added], [workerId], day, reason, !!week?.published_at);
+    if (refuse) return refuse.replace('Not moved', 'Not added');
+    const note = `Added by hand${reason ? ': ' + reason : ''}`;
+    // a shift removed earlier on the same station and day comes back instead of a second row
+    const [back] = await q(`update shifts set kind = 'planned', start_time = $4, end_time = $5, rate = $6, break_minutes = $7, note = $8
+                            where station_id = $1 and day = $2 and worker_id = $3 and kind = 'cancelled' returning id`,
+      [stationId, day, workerId, start, end, rate, breaks, note]);
+    if (!back) {
+      await q(`insert into shifts (station_id, worker_id, day, start_time, end_time, rate, break_minutes, note) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [stationId, workerId, day, start, end, rate, breaks, note]);
+    }
+    return `${dayLabel(day)}: shift ${start}–${end} added for ${w.full_name}. All rules pass.${warn}`;
+  });
+}
+
+// Change the times of one shift (checked again), take it away (kept as cancelled: nobody deletes), or make it a leave day.
+export async function changeShift(action: 'times' | 'remove' | 'leave', form: FormData) {
+  const shiftId = String(form.get('shift')), reason = String(form.get('reason') ?? '').trim();
+  const start = time(form.get('start')), end = time(form.get('end'));
+  await onWeek(form, async (q, { week, branchId }) => {
+    const [shift] = await q("select id, worker_id, worker, day, start_time, end_time, kind from v_shifts where id = $1 and kind in ('planned', 'leave')", [shiftId]);
+    if (!shift) return 'Shift not found.';
+    if (shift.day < DEMO_TODAY) return 'Shifts in the past cannot be changed.';
+    if (shift.kind === 'leave' && action !== 'remove') return 'This day is a leave day. Take the leave away first, then add a shift.';
+    const change = checkChange(DEMO_TODAY, shift.day, reason, !!week?.published_at);
+    if (change.some((v) => v.level === 'error')) return `Not changed — ${change.filter((v) => v.level === 'error').map((v) => `${v.rule}: ${v.message}`).join('; ')}`;
+    const warn = change.filter((v) => v.level === 'warning').map((v) => ` ⚠ R12: ${v.message}.`).join('');
+    const why = reason ? ': ' + reason : '';
+    if (action === 'remove') {
+      await q("update shifts set kind = 'cancelled', note = $2 where id = $1", [shiftId, `${shift.kind === 'leave' ? 'Leave taken away' : 'Removed by hand'}${why}`]);
+      if (shift.kind === 'leave') return `${dayLabel(shift.day)}: ${shift.worker}'s leave taken away — a rest day again (kept in the history).${warn}`;
+      return `${dayLabel(shift.day)}: ${shift.worker}'s shift removed (kept in the history).${warn}`;
+    }
+    if (action === 'leave') {
+      await q("update shifts set kind = 'leave', note = $2 where id = $1", [shiftId, `Leave${why}`]);
+      return `${dayLabel(shift.day)}: ${shift.worker} is on leave. The day still needs someone if the station is short.${warn}`;
+    }
+    if (!start || !end) return 'Give a start and an end time.';
+    const breaks = breakMinutes(await branchBreaks(q, branchId), start, end);
+    const after = (await shiftsAround(q, [shift.worker_id], shift.day))
+      .map((s) => (s.id === shiftId ? { ...s, start_time: start, end_time: end, break_minutes: breaks } : s));
+    const { refuse } = judge(after, [shift.worker_id], shift.day, reason, !!week?.published_at);
+    if (refuse) return refuse.replace('Not moved', 'Not changed');
+    await q('update shifts set start_time = $2, end_time = $3, break_minutes = $4, note = $5 where id = $1', [shiftId, start, end, breaks, `Times changed${why}`]);
+    return `${dayLabel(shift.day)}: ${shift.worker} now works ${start}–${end}. All rules pass.${warn}`;
   });
 }

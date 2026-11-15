@@ -10,6 +10,7 @@ for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
 const { asUser } = await import('./db');
 const { SYSTEM_USER, rankCandidates, runEscalation, sendNextOffer, sendOffer, approveOffer } = await import('./cover');
 const { closeMonth } = await import('./month');
+const { generateWeek, patternReport } = await import('./rotation');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
 
@@ -181,6 +182,40 @@ describe('Month end: October closes (branch B)', () => {
       expect((await q('select kind from documents')).map((d) => d.kind)).toEqual(['lending-act']);
       await as(q, 'lina@demo.shiftlex.lt');
       expect(await inbox(q)).toContain('October 2026 · Branch B closed');
+    });
+  });
+});
+
+describe('Work patterns in the database', () => {
+  it('branch A follows long / short weeks: every station has exactly one person every day of week 45 and 46', async () => {
+    await story(async (q) => {
+      await as(q, 'jovita@demo.shiftlex.lt');
+      const [a] = await q("select id, break_rule, closed_on_holidays from branches where letter = 'A'");
+      const workers = await q("select id, station_id, pattern_id, pattern_week from workers where branch_id = $1 and status = 'active'", [a.id]);
+      const patterns = await q("select id, name, weeks, days, anchor::text as anchor from patterns where branch_id = $1", [a.id]);
+      expect(patterns.map((p) => p.name)).toEqual(['Long / short week']);
+      for (const monday of ['2026-11-09', '2026-11-16']) {
+        const shifts = generateWeek(workers as never, patterns as never, monday, { breaks: a.break_rule, closedOnHolidays: a.closed_on_holidays });
+        const perStationDay = new Map<string, number>();
+        for (const x of shifts) perStationDay.set(x.station_id + x.day, (perStationDay.get(x.station_id + x.day) ?? 0) + 1);
+        expect(perStationDay.size).toBe(9 * 7);
+        expect([...perStationDay.values()].every((n) => n === 1)).toBe(true);
+      }
+      // the law check of the pattern: 12 h shifts without unpaid breaks make the long week 60 h (R2), with breaks it is legal
+      expect(patternReport(patterns[0] as never, null).problems.map((v) => v.rule)).toContain('R2');
+      expect(patternReport(patterns[0] as never, [{ over: 5, minutes: 60 }, { over: 10, minutes: 120 }]).problems).toEqual([]);
+    });
+  });
+
+  it('branches B and C keep the 4/3 rotation, and a manager cannot change another branch’s patterns', async () => {
+    await story(async (q) => {
+      await as(q, 'asta@demo.shiftlex.lt');
+      expect((await q('select name from patterns where branch_id is not null order by name')).map((p) => p.name))
+        .toEqual(['4/3 rotation · first half', '4/3 rotation · second half']);   // only her own branch's
+      expect((await q('select count(*)::int as n from patterns where branch_id is null'))[0].n).toBe(7);   // the shared examples
+      expect(await q("update patterns set name = 'x' where branch_id <> (select branch_id from profiles where user_id = app_user()) returning id")).toEqual([]);
+      await expect(q("insert into patterns (branch_id, name, weeks, days, anchor) select id, 'x', 1, '[null,null,null,null,null,null,null]', '2026-11-02' from branches where letter = 'A'"))
+        .rejects.toThrow(/row-level security/);
     });
   });
 });

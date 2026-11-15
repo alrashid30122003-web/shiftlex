@@ -22,26 +22,35 @@ async function onBranch(form: FormData, work: (q: Query, branchId: string) => Pr
 }
 const text = (form: FormData, k: string) => String(form.get(k) ?? '').trim();
 
-// New worker: the database gives the next code (B-019 …) itself. Each station has two slots; a taken slot is refused.
+// station + work pattern + the week of the cycle the person starts in (checked against the pattern's length)
+async function place(q: Query, form: FormData) {
+  const stationId = text(form, 'station_id') || null;
+  const patternId = stationId ? text(form, 'pattern_id') || null : null;
+  let week = Math.max(1, Number(text(form, 'pattern_week')) || 1);
+  if (patternId) {
+    const [p] = await q('select weeks from patterns where id = $1', [patternId]);
+    if (!p) return { error: 'Pattern not found.' };
+    week = Math.min(week, p.weeks);
+  }
+  return { stationId, patternId, week };
+}
+
+// New worker: the database gives the next code (B-019 …) itself. Station and pattern decide their shifts.
 export async function addWorker(form: FormData) {
   await onBranch(form, async (q, branchId) => {
     const fullName = text(form, 'full_name');
-    const stationId = text(form, 'station_id') || null;
-    const slot = stationId ? Number(text(form, 'pair_slot')) : null;
     const citizenship = text(form, 'citizenship') === 'NONEU' ? 'NONEU' : 'EU';
     const permit = citizenship === 'NONEU' ? text(form, 'permit_expires') || null : null;
     if (!fullName) return 'Please enter the worker’s name.';
     if (citizenship === 'NONEU' && !permit) return 'A non-EU worker needs a residence permit expiry date (Directive 2009/52/EC Art. 4).';
-    if (stationId) {
-      const [taken] = await q("select full_name from workers where station_id = $1 and pair_slot = $2 and status = 'active'", [stationId, slot]);
-      if (taken) return `That slot already belongs to ${taken.full_name} — choose the other slot, another station, or “no station (reserve)”.`;
-    }
+    const p = await place(q, form);
+    if ('error' in p) return p.error!;
     const [w] = await q(
-      `insert into workers (branch_id, full_name, station_id, pair_slot, phone, citizenship, permit_expires)
-       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-      [branchId, fullName, stationId, slot, text(form, 'phone') || null, citizenship, permit]);
+      `insert into workers (branch_id, full_name, station_id, pattern_id, pattern_week, phone, citizenship, permit_expires)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [branchId, fullName, p.stationId, p.patternId, p.week, text(form, 'phone') || null, citizenship, permit]);
     const [v] = await q('select code from v_workers where id = $1', [w.id]);
-    return `Added ${fullName} with code ${v.code}.`;
+    return `Added ${fullName} with code ${v.code}.${p.patternId ? ' Generate the next week to give them shifts.' : ''}`;
   });
 }
 
@@ -58,23 +67,30 @@ export async function archiveWorker(form: FormData) {
   });
 }
 
-// Move a worker to another station / pair slot, or make them a reserve. Only weeks generated after this change
-// follow the new place; shifts that already exist stay as they are (move them on the schedule if needed).
+// Give a worker another station, work pattern or start week, or make them a reserve. Only weeks generated after this
+// change follow it; shifts that already exist stay as they are (change them on the schedule if needed).
 export async function changePlace(form: FormData) {
   await onBranch(form, async (q) => {
     const [w] = await q('select id, code, full_name from v_workers where id = $1', [text(form, 'id')]);
     if (!w) return 'Worker not found.';
-    const [stationId, slotText] = text(form, 'place').split('|');
-    const slot = stationId ? Number(slotText) : null;
-    if (stationId) {
-      const [taken] = await q("select full_name from workers where station_id = $1 and pair_slot = $2 and status = 'active' and id <> $3", [stationId, slot, w.id]);
-      if (taken) return `That slot already belongs to ${taken.full_name}.`;
-    }
-    await q('update workers set station_id = $1, pair_slot = $2 where id = $3', [stationId || null, slot, w.id]);
-    const [v] = await q('select station, zone from v_workers where id = $1', [w.id]);
-    return stationId
-      ? `${w.full_name} (${w.code}) now works ${v.station} ${v.zone}, slot ${slot}. Generate the next week to give them shifts.`
-      : `${w.full_name} (${w.code}) is now a reserve (no rotation shifts).`;
+    const p = await place(q, form);
+    if ('error' in p) return p.error!;
+    await q('update workers set station_id = $1, pattern_id = $2, pattern_week = $3 where id = $4', [p.stationId, p.patternId, p.week, w.id]);
+    const [v] = await q('select station, zone, pattern from v_workers where id = $1', [w.id]);
+    if (!p.stationId) return `${w.full_name} (${w.code}) is now a reserve (no shifts from a pattern).`;
+    return p.patternId
+      ? `${w.full_name} (${w.code}) now works ${v.station} ${v.zone}, “${v.pattern}” starting in week ${p.week}. Generate the next week to give them shifts.`
+      : `${w.full_name} (${w.code}) now works ${v.station} ${v.zone}, without a pattern (shifts only by hand).`;
+  });
+}
+
+// How many people a station needs each day (the schedule warns when fewer are planned).
+export async function setHeadcount(stationId: string, form: FormData) {
+  await onBranch(form, async (q) => {
+    const n = Math.round(Number(text(form, 'headcount')));
+    if (!(n >= 1 && n <= 50)) return 'People needed per day: 1 to 50.';
+    const [st] = await q('update stations set headcount = $1 where id = $2 returning name', [n, stationId]);
+    return st ? `${st.name} needs ${n} ${n === 1 ? 'person' : 'people'} a day.` : 'Station not found.';
   });
 }
 
