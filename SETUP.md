@@ -24,6 +24,23 @@ under the title); a manager or the general manager can press it, and it applies 
 All the "Check" tables below are written for **demo mode** (`npm run db:reset` also starts in demo mode).
 On the real date the website's own server checks once a minute what is due after a sick report (reminder after 30 min, automatic offer after 1 h, general manager after 6 h, evening-before alert, expired offers). When it starts, the terminal shows "✓ Escalation timer: checks every 60 s (real date)"; later it only writes a line when it did something ("✓ Automatic: …"). It works while the website is running; in demo mode it is paused and the clock buttons do the same job. On Netlify there is no such server: there a scheduler has to call `/api/cron` (not set up yet).
 
+## How the site explains itself (16 Nov 2026)
+
+The screens use everyday words, and every text a manager reads lives in one of three files, so it is easy to review:
+
+| File | What is in it |
+|---|---|
+| `src/lib/rules/messages.ts` | For every Labour Code rule three plain texts: **what happened**, **why it matters** (the law in one everyday sentence), **what to do**. The rule id and article are one small grey line under them |
+| `src/lib/words.ts` | The glossary. The screen never says the technical word: published → **sent to workers**, cover → **replacement**, open shift → **nobody on this shift yet**, accounting period → **month**, NP-SD2 → **sick-leave notice to Sodra (NP-SD2)**, 2× → **double pay (2×)**, rest day → **day off**. Messages saved earlier (inbox, timelines) are put into the same words when they are shown |
+| `src/lib/help.ts` | The 2–3 sentences behind every **?** icon, and the three cards a person sees on their first visit (closed with "Got it", remembered by the browser) |
+
+So some labels in the "Check" tables below now read differently on the screen. The old label → what the screen says:
+"Publish week 45" → **Send week 45 to workers** · "Published …" → **Sent to workers …** · "Draft · not published" → **Draft · not sent to workers yet** ·
+"Not generated" → **Empty week** · "All shifts covered" → **Every shift has someone** · "Find cover" → **Find replacement** · "open shift" → **nobody yet** ·
+"✓ Every worker passes R1–R8 …" → **✓ No warnings this week — the schedule follows all rules.** · a red "R2 60 h planned in 7 days …" line → a card
+**Too many hours in 7 days** with the law, the person and the hours, "What to do", and "Rule R2 · Labour Code Art. 115(3)" in grey · "OK · all rules pass" → **OK · follows all rules** ·
+"rest" → **day off** · "2×" → **double pay (2×)** · "starts week 1 / 2" → **long week in odd weeks / in even weeks**.
+
 ## Start the website
 
 In VS Code: **File → Open Folder** → the `shiftlex` folder → **Terminal → New Terminal**, then:
@@ -41,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (66): work patterns, rules engine, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing and the escalation timer. They pass in both clock modes. All should be green |
+| `npm test` | Runs all automatic tests (77): work patterns, rules engine, the plain-language rule texts and glossary, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer and archiving with Undo. They pass in both clock modes. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -82,7 +99,10 @@ To look inside the database: open **pgAdmin 4** (installed with PostgreSQL) → 
 | **Staff** → Add a worker "Marta K.", station "No station (reserve)" | "Added Marta K. with code B-019"; on the schedule she is under "Not on a station yet" |
 | Add another with station Grill, pattern "4/3 rotation · first half", start week 1 | "Added … Generate the next week to give them shifts." She now works the same days as Jonas |
 | Svetlana P. in the list | Red badge "permit 2026-11-05 · … d left" (non-EU, under 1 month) |
-| Archive Marta K., then add another worker | Marta under "Archived (1)"; the new one gets **B-020**, never B-019 again |
+| **Archive** next to Marta K. | A dialog: "Archive Marta K. B-019?", **Last working day** (today), three points in plain words (later shifts are removed · Sodra gets a 2-SD notice · past hours stay and the code is never used again), **Cancel** / **Yes, archive Marta K.** |
+| **Yes, archive Marta K.** | A green bar "Marta K. archived · last day … · **Undo**" for 10 seconds (× closes it). Under the table: **Show archived (1)** → Marta with her last day and "Tell Sodra the job has ended (2-SD notice) by …" + **Mark as sent** |
+| **Undo** on the green bar (or archive again and let it pass) | "Marta K. (B-019) is back on the team. … shifts were put back." |
+| Archive her again, then add another worker | The new one gets **B-020**, never B-019 again |
 
 Afterwards run `npm run db:reset` to get the clean demo back.
 
@@ -232,10 +252,22 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - `src/lib/ticker.ts` + `src/instrumentation.ts`: the escalation timer. When the server starts it begins checking once a minute; on the real date it runs the same `runEscalation()` as the demo clock buttons, in demo mode it does nothing. `runEscalation()` takes a database lock first, so two runs at the same time (timer and `/api/cron`) can never send a reminder twice.
 - `src/lib/publish.ts`: a week can be published as soon as it has shifts, also when it was built only by hand (before, the Publish button needed "Generate" first).
 
+**Plain language (16 Nov 2026)**
+- No logic or database change: the rules engine still decides what is wrong and gives the numbers; `src/lib/rules/messages.ts` only decides how it is said (`explain()` turns one problem into title · law · this case · what to do · grey reference).
+- `components/RuleCard.tsx` shows the cards (problems of one kind share a card, one line per person) and the one-line form used in lists of people; `components/Help.tsx` is the **?** icon (a plain `<details>`, no script); `components/Guide.tsx` the first-visit cards (the only place that uses the browser's localStorage).
+- On the schedule a red chip next to a name jumps to its card, and a red shift opens with "Why this shift is red".
+
+**Archiving with a last working day (16 Nov 2026)**
+- Migration `20261116130000_archive_last_day`: `workers.last_day`; a manager may add a deadline for their own branch; the test phone numbers become `+3706000NNNN` (only the old placeholders are changed).
+- `src/lib/archive.ts`: `archiveWorker` (shifts after the last day become `cancelled` with a note that remembers what they were, shifts up to it stay, a **2-SD** deadline for Sodra is added — VERIFY: due the next working day), `unarchiveWorker` (Undo: everything back, the deadline ticked off as not needed), `workersForWeek` (someone who is leaving still gets generated shifts up to the last day).
+- Staff page: the confirmation dialog (`?archive=<id>`), the green bar with Undo for 10 seconds (`components/UndoBar.tsx`), "Show archived (n)" with the Sodra notice and "Mark as sent".
+- "long week in even / odd weeks" (`longWeekParity` in `src/lib/rotation.ts`) is worked out from this week's calendar number. 2026 has 53 weeks, so in January the same people swap between even and odd, and the label follows.
+
 **Tests (`npm test`)**
-- `lib/rotation.test.ts` (12): the 4/3 rotation as two patterns, long / short weeks (R2 without breaks, legal with them), the kitchen example (Fri 09–23 has a 2 h break; a window across two weeks breaks R2), closed on holidays, reserves.
+- `lib/rules/messages.test.ts` (5): every rule has its three texts and no rule number in the title; the engine's numbers arrive in the sentence; the glossary rewrites the system's own messages; every help text is 2–3 sentences.
+- `lib/rotation.test.ts` (15): long week in even or odd weeks (and the swap in January 2027); the 4/3 rotation as two patterns, long / short weeks (R2 without breaks, legal with them), the kitchen example (Fri 09–23 has a 2 h break; a window across two weeks breaks R2), closed on holidays, reserves.
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
 - `lib/timesheet.test.ts` (11): unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
 - `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
-- `lib/story.test.ts` (10): the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
+- `lib/story.test.ts` (13): archiving with a last working day (later shifts removed, earlier kept, 2-SD deadline, Undo puts all back; another branch's manager and a worker cannot; phone numbers `+3706000NNNN`); the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

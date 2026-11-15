@@ -9,6 +9,7 @@ import { HOLIDAYS, addDays, dayLabel, isoWeek, mondayOf } from '@/lib/dates';
 import { checkChange, checkWorker, type WorkShift } from '@/lib/rules/rules';
 import { oneLine } from '@/lib/rules/messages';
 import { publishWeek as publish } from '@/lib/publish';
+import { workersForWeek } from '@/lib/archive';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
 type Week = { userId: string; monday: string; branchId: string; week: Row | undefined; today: string };
@@ -41,9 +42,9 @@ export async function generateWeek(form: FormData) {
   await onWeek(form, async (q, { monday, branchId, week }) => {
     if (week?.published_at) return 'This week was already sent to workers. To change it now, click a shift and give a reason.';
     const [branch] = await q('select break_rule, closed_on_holidays from branches where id = $1', [branchId]);
-    const workers = await q<PatternWorker>("select id, station_id, pattern_id, pattern_week from workers where branch_id = $1 and status = 'active'", [branchId]);
+    const { workers, stillWorks } = await workersForWeek<PatternWorker>(q, branchId, monday);   // active, or leaving but not gone yet
     const patterns = await q<Pattern>('select id, name, weeks, days, anchor::text as anchor from patterns where branch_id = $1', [branchId]);
-    const rows = fromPatterns(workers, patterns, monday, { breaks: branch.break_rule, closedOnHolidays: branch.closed_on_holidays });
+    const rows = fromPatterns(workers, patterns, monday, { breaks: branch.break_rule, closedOnHolidays: branch.closed_on_holidays }).filter(stillWorks);
     const added = await q(
       `insert into shifts (station_id, worker_id, day, start_time, end_time, rate, break_minutes)
        select * from unnest($1::uuid[], $2::uuid[], $3::date[], $4::time[], $5::time[], $6::numeric[], $7::smallint[])

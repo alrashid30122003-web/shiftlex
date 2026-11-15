@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser, type Query } from '@/lib/db';
+import { archiveWorker as archive, unarchiveWorker } from '@/lib/archive';
 
 // Shared by all buttons: find the branch, do the work in one transaction, come back with a message.
 async function onBranch(form: FormData, work: (q: Query, branchId: string) => Promise<string>) {
@@ -54,16 +55,31 @@ export async function addWorker(form: FormData) {
   });
 }
 
-// Archive: the worker keeps their code forever; their planned shifts from tomorrow on become open shifts.
+// Archive (the confirmation dialog's button): the manager gives the last working day. Afterwards the page shows the
+// green bar with Undo; if it could not be done, the dialog opens again with the reason.
 export async function archiveWorker(form: FormData) {
+  const s = await requireRole('manager', 'gm');
+  const letter = branchLetterFor(s, String(form.get('branch')));
+  const id = text(form, 'id');
+  let done: { ok: boolean; msg: string };
+  try {
+    done = await asUser(s.userId, (q) => archive(q, id, text(form, 'last_day')));
+  } catch (e) {
+    done = { ok: false, msg: `Not saved: ${(e as Error).message}` };
+  }
+  redirect(done.ok ? `/staff?branch=${letter}&archived=${id}` : `/staff?branch=${letter}&archive=${id}&msg=${encodeURIComponent(done.msg)}`);
+}
+
+// Undo on the green bar: the worker is active again and the removed shifts come back. (The worker is bound to the button.)
+export async function undoArchive(workerId: string, form: FormData) {
+  await onBranch(form, async (q) => (await unarchiveWorker(q, workerId)).msg);
+}
+
+// The 2-SD notice was sent to Sodra: tick the deadline off. (The deadline is bound to the button.)
+export async function markSodraSent(deadlineId: string, form: FormData) {
   await onBranch(form, async (q) => {
-    const [w] = await q('select id, code, full_name from v_workers where id = $1', [text(form, 'id')]);
-    if (!w) return 'Worker not found.';
-    await q("update workers set status = 'archived' where id = $1", [w.id]);
-    const opened = await q(
-      `update shifts set worker_id = null, note = $2
-       where worker_id = $1 and kind = 'planned' and day > current_date returning id`, [w.id, `Open · ${w.code} archived`]);
-    return `${w.full_name} (${w.code}) archived. ${opened.length} of their future shifts now have nobody on them.`;
+    const [d] = await q('update deadlines set done_at = app_now() where id = $1 and done_at is null returning id', [deadlineId]);
+    return d ? 'Marked as sent to Sodra.' : 'That deadline was already ticked off.';
   });
 }
 

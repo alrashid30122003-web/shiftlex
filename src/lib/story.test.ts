@@ -14,6 +14,7 @@ const { generateWeek, patternReport } = await import('./rotation');
 const { DEMO_START, getClock, setClockMode } = await import('./clock');
 const { publishWeek } = await import('./publish');
 const { escalateIfReal } = await import('./ticker');
+const { archiveWorker, unarchiveWorker, workersForWeek } = await import('./archive');
 const { addDays, dayLabel } = await import('./dates');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
@@ -308,3 +309,61 @@ describe('Escalation on the real date (the server timer)', () => {
     });
   });
 });
+
+describe('Archiving a worker with a last working day', () => {
+  it('later shifts are removed, earlier ones stay, Sodra gets a 2-SD deadline — and Undo puts it all back', async () => {
+    await story(async (q) => {
+      await as(q, 'asta@demo.shiftlex.lt');                                   // Wed 28 Oct; Laima (B-003) works Mon–Thu this week
+      const [laima] = await q("select id, branch_id from v_workers where code = 'B-003'");
+      const days = async () => (await q("select day from v_shifts where worker_id = $1 and day >= '2026-10-26' order by day", [laima.id])).map((s) => s.day);
+      const before = await days();
+      expect(before).toContain('2026-10-29');
+
+      expect((await archiveWorker(q, laima.id, '2026-10-27')).msg).toMatch(/cannot be before today/);   // the past is not rewritten
+      const done = await archiveWorker(q, laima.id, '2026-10-28');
+      expect(done.ok).toBe(true);
+      expect(done.msg).toMatch(/^Laima V\. \(B-003\) archived · last day Wed 28 Oct 2026 · \d+ later shifts? removed\.$/);
+      expect(await days()).toEqual(before.filter((d) => d <= '2026-10-28'));  // today's shift stays, Thursday's is gone
+      expect(await q('select status, last_day::text as last_day from workers where id = $1', [laima.id])).toEqual([{ status: 'archived', last_day: '2026-10-28' }]);
+      const [notice] = await q("select due::text as due, about, done_at from deadlines where worker_id = $1 and kind = '2-SD'", [laima.id]);
+      expect(notice.due).toBe('2026-10-29');                                  // the next working day
+      expect(notice.about).toBe('Tell Sodra the job has ended (2-SD notice) for Laima V. (B-003), last working day Wed 28 Oct 2026');
+      expect((await archiveWorker(q, laima.id, '2026-10-28')).msg).toBe('Laima V. is already archived.');
+
+      // generating a week: someone who is leaving still gets shifts up to the last day, nobody after it
+      await q("update workers set last_day = '2026-11-04' where id = $1", [laima.id]);
+      const leaving = await workersForWeek(q, laima.branch_id, '2026-11-02');
+      expect(leaving.workers.some((w) => w.id === laima.id)).toBe(true);
+      expect([leaving.stillWorks({ worker_id: laima.id, day: '2026-11-04' }), leaving.stillWorks({ worker_id: laima.id, day: '2026-11-05' })]).toEqual([true, false]);
+      expect((await workersForWeek(q, laima.branch_id, '2026-11-09')).workers.some((w) => w.id === laima.id)).toBe(false);
+
+      const undone = await unarchiveWorker(q, laima.id);
+      expect(undone.msg).toMatch(/^Laima V\. \(B-003\) is back on the team\. \d+ shifts? (was|were) put back\.$/);
+      expect(await days()).toEqual(before);                                    // exactly as before
+      expect(await q('select status, last_day from workers where id = $1', [laima.id])).toEqual([{ status: 'active', last_day: null }]);
+      expect((await q("select done_at is not null as done from deadlines where worker_id = $1 and kind = '2-SD'", [laima.id]))[0].done).toBe(true);
+    });
+  });
+
+  it('a manager cannot archive another branch’s worker, and a worker cannot archive anybody', async () => {
+    await story(async (q) => {
+      await as(q, 'lina@demo.shiftlex.lt');
+      const [{ id }] = await q("select id from v_workers where code = 'B-003'");
+      await as(q, 'tomas@demo.shiftlex.lt');                                  // Manager C
+      expect((await archiveWorker(q, id, '2026-10-28')).ok).toBe(false);
+      await as(q, 'egle@demo.shiftlex.lt');                                   // a worker of branch B
+      expect((await archiveWorker(q, id, '2026-10-28')).ok).toBe(false);
+      await as(q, 'asta@demo.shiftlex.lt');
+      expect((await q('select status from workers where id = $1', [id]))[0].status).toBe('active');
+    });
+  });
+
+  it('test phone numbers look real: +3706000NNNN', async () => {
+    await story(async (q) => {
+      await as(q, 'lina@demo.shiftlex.lt');
+      expect((await q("select phone from v_workers where code in ('A-001', 'B-012', 'C-003') order by code")).map((w) => w.phone))
+        .toEqual(['+37060001001', '+37060002012', '+37060003003']);
+    });
+  });
+});
+

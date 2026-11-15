@@ -87,7 +87,7 @@ export default async function Branches() {
                 </li>
               ))}
               {deadlines.map((d, i) => (
-                <li key={i} className="py-2"><Tag color="amber">{d.kind === 'NP-SD2' ? 'Sodra notice (NP-SD2)' : d.kind}</Tag> due {dayLabel(d.due)} ({daysLeft(d.due, today)} d) · {plain(d.about)}</li>
+                <li key={i} className="py-2"><Tag color="amber">{d.kind === 'NP-SD2' ? 'Sodra notice (NP-SD2)' : d.kind === '2-SD' ? 'Sodra notice (2-SD)' : d.kind}</Tag> due {dayLabel(d.due)} ({daysLeft(d.due, today)} d) · {plain(d.about)}</li>
               ))}
               {permits.map((w) => (
                 <li key={w.code} className="py-2"><Tag color={daysLeft(w.permit_expires, today) < 31 ? 'red' : 'amber'}>Permit</Tag> {w.full_name} {w.code} · residence permit expires {w.permit_expires} ({daysLeft(w.permit_expires, today)} d) — {daysLeft(w.permit_expires, today) < 31 ? 'urgent' : 'renewal window open'}</li>

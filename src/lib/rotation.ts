@@ -3,7 +3,7 @@
 // A worker follows one pattern starting in a chosen week of the cycle, so a pair is the same pattern with one person
 // in week 1 and the other in week 2 (4/3 rotation, long / short weeks, a 2-week kitchen cycle, a weekend part-timer…).
 // Pure TypeScript, tested in rotation.test.ts. The rules engine checks whatever comes out.
-import { HOLIDAYS, addDays, isoDow, weekDays } from './dates';
+import { HOLIDAYS, addDays, isoDow, isoWeek, weekDays } from './dates';
 import { checkWorker, hours, type Violation, type WorkShift } from './rules/rules';
 
 export type PatternDay = { start: string; end: string } | null;
@@ -31,6 +31,23 @@ export function cycleWeek(p: Pick<Pattern, 'weeks' | 'anchor'>, startWeek: numbe
 // The pattern's entry for a date: null = rest day.
 export function patternDay(p: Pattern, startWeek: number, day: string): PatternDay {
   return p.days[cycleWeek(p, startWeek, day) * 7 + isoDow(day) - 1] ?? null;
+}
+
+// For a 2-week pattern with one fuller week (long / short weeks, 4 days then 3): do this person's long weeks fall on
+// even or odd calendar weeks? Worked out from the week of `today`, with the week numbers people see in a calendar
+// (ISO). It holds for the current year; in a year with 53 weeks (2026) it flips in January, and the label follows.
+export function longWeekParity(p: Pick<Pattern, 'weeks' | 'anchor' | 'days'>, startWeek: number, today: string): 'even' | 'odd' | null {
+  if (p.weeks !== 2) return null;
+  const load = (w: number) => p.days.slice(w * 7, w * 7 + 7).reduce((h, d) => h + (d ? grossHours(d.start, d.end) : 0), 0);
+  if (load(0) === load(1)) return null;
+  const long = load(0) > load(1) ? 0 : 1;
+  const thisWeekIsLong = cycleWeek(p, startWeek, today) === long;
+  return thisWeekIsLong === (isoWeek(today) % 2 === 0) ? 'even' : 'odd';
+}
+// How a worker's place in the cycle is said on the Staff page.
+export function startWeekLabel(p: Pick<Pattern, 'weeks' | 'anchor' | 'days'> | undefined, startWeek: number, today: string) {
+  const parity = p ? longWeekParity(p, startWeek, today) : null;
+  return parity ? `long week in ${parity} weeks` : p?.weeks === 1 ? 'the same every week' : `starts week ${startWeek}`;
 }
 
 // Gross length in hours of a start–end (end at or before start = the next day).

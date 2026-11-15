@@ -4,8 +4,12 @@ import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
 import { Help } from '@/components/Help';
+import { UndoBar } from '@/components/UndoBar';
+import { getClock } from '@/lib/clock';
+import { dayLabel, longDay } from '@/lib/dates';
+import { startWeekLabel, type Pattern } from '@/lib/rotation';
 import { plain } from '@/lib/words';
-import { addStation, addWorker, archiveWorker, changePlace, setHeadcount } from './actions';
+import { addStation, addWorker, archiveWorker, changePlace, markSodraSent, setHeadcount, undoArchive } from './actions';
 
 // Residence permit of a non-EU worker: renewal window opens 4 months before expiry, urgent under 1 month.
 function permitBadge(expires: string | null) {
@@ -18,7 +22,7 @@ function permitBadge(expires: string | null) {
 const input = 'w-full rounded-lg border border-[#C9D3CE] px-3 py-2 text-sm';
 
 // Manager: own branch's people and stations. General manager: ?branch=A|B|C.
-export default async function StaffPage({ searchParams }: { searchParams: Promise<{ branch?: string; msg?: string }> }) {
+export default async function StaffPage({ searchParams }: { searchParams: Promise<{ branch?: string; msg?: string; archive?: string; archived?: string }> }) {
   const s = await requireRole('manager', 'gm');
   const params = await searchParams;
   const letter = branchLetterFor(s, params.branch);
@@ -30,14 +34,28 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       stations: await q('select id, code, name, headcount from stations where branch_id = $1 order by sort', [branch.id]),
       workers: await q(`select id, code, full_name, station_id, station, zone, pattern_id, pattern, pattern_week, phone, citizenship, permit_expires, status
                         from v_workers where branch_id = $1 order by seq`, [branch.id]),
-      patterns: await q('select id, name, weeks from patterns where branch_id = $1 and not archived order by created_at, name', [branch.id]),
+      patterns: await q<Pattern>('select id, name, weeks, days, anchor::text as anchor from patterns where branch_id = $1 and not archived order by created_at, name', [branch.id]),
+      today: (await getClock(q)).today,
+      // people who left: their last working day, and the notice Sodra must get (2-SD)
+      left: await q<{ id: string; last_day: string | null }>("select id, last_day::text as last_day from workers where branch_id = $1 and status = 'archived'", [branch.id]),
+      notices: await q<{ id: string; worker_id: string; due: string; done: boolean }>(
+        `select distinct on (worker_id) id, worker_id, due::text as due, done_at is not null as done from deadlines
+         where branch_id = $1 and kind = '2-SD' order by worker_id, created_at desc`, [branch.id]),
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { branch, stations, workers, patterns } = data;
+  const { branch, stations, workers, patterns, today, left, notices } = data;
+  const lastDay = (id: string) => left.find((x) => x.id === id)?.last_day ?? null;
+  // "long week in even weeks": how a person's place in their pattern is said (falls back to "starts week 2")
+  const place = (patternId: string | null, week: number) => startWeekLabel(patterns.find((x) => x.id === patternId), week, today);
+  // for a list where the pattern is not chosen yet: the wording all patterns agree on
+  const anyPlace = (week: number) => { const all = [...new Set(patterns.map((x) => startWeekLabel(x, week, today)))]; return all.length === 1 ? all[0] : `starts week ${week}`; };
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const maxWeeks = Math.max(1, ...patterns.map((p) => p.weeks));
   const active = workers.filter((w) => w.status !== 'archived');
   const archived = workers.filter((w) => w.status === 'archived');
+  const archiving = active.find((w) => w.id === params.archive);          // ?archive=<id>: the confirmation dialog
+  const justArchived = archived.find((w) => w.id === params.archived);    // ?archived=<id>: the green bar with Undo
 
   return (
     <>
@@ -51,6 +69,31 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           </div>
         )}
         {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
+        {justArchived && <UndoBar key={justArchived.id} branch={letter} undo={undoArchive.bind(null, justArchived.id)}
+          text={`${justArchived.full_name} archived · last day ${lastDay(justArchived.id) ? longDay(lastDay(justArchived.id)!) : 'today'}`} />}
+
+        {archiving && (
+          <div className="fixed inset-0 z-30 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="archive-title">
+            <a href={`/staff?branch=${letter}`} aria-label="Cancel" className="absolute inset-0 bg-[#15201B]/40" />
+            <form action={archiveWorker} className="relative w-full max-w-[480px] rounded-xl border border-[#DCE3DF] bg-white p-5 shadow-xl">
+              <input type="hidden" name="branch" value={letter} /><input type="hidden" name="id" value={archiving.id} />
+              <h2 id="archive-title" className="text-lg font-bold">Archive {archiving.full_name} <span className="font-mono text-sm font-medium text-[#4B5A53]">{archiving.code}</span>?</h2>
+              <p className="mt-1 text-sm text-[#4B5A53]">Use this when someone stops working here. Nothing is deleted, and you can undo it right after.</p>
+              {params.msg && <p className="mt-3 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-3 py-2 text-sm text-[#8F2414]">{plain(params.msg)}</p>}
+              <label htmlFor="last_day" className="mb-1 mt-4 block text-xs font-semibold">Last working day</label>
+              <input id="last_day" name="last_day" type="date" required defaultValue={today} min={today} className={input} />
+              <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm">
+                <li>Shifts after that date are removed{archiving.station ? <>, so the pair at <b>{archiving.station}</b> needs a new person</> : ''}. Shifts up to that date stay.</li>
+                <li>A deadline is added: tell Sodra the job has ended (2-SD notice) by the next working day.</li>
+                <li>Past hours and documents are kept, and the code <b>{archiving.code}</b> is never used again.</li>
+              </ul>
+              <div className="mt-5 flex flex-wrap justify-end gap-2">
+                <a href={`/staff?branch=${letter}`} className="rounded-lg border border-[#C9D3CE] bg-white px-4 py-2 text-sm font-semibold">Cancel</a>
+                <button className="rounded-lg bg-[#C2412C] px-4 py-2 text-sm font-semibold text-white">Yes, archive {archiving.full_name}</button>
+              </div>
+            </form>
+          </div>
+        )}
 
         <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
           <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white">
@@ -65,7 +108,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     <td className="font-semibold">{w.full_name}</td>
                     <td>
                       {w.station ? <>{w.station} <span className="font-mono text-xs text-[#4B5A53]">{w.zone}</span></> : <span className="text-[#6B7872]">reserve</span>}
-                      {w.station && <span className="block text-xs text-[#4B5A53]">{w.pattern ? `${w.pattern} · starts week ${w.pattern_week}` : 'no pattern — shifts only by hand'}</span>}
+                      {w.station && <span className="block text-xs text-[#4B5A53]">{w.pattern ? `${w.pattern} · ${place(w.pattern_id, w.pattern_week)}` : 'no pattern — shifts only by hand'}</span>}
                       <details className="align-top">
                         <summary className="cursor-pointer text-xs font-semibold text-[#0B6B5E]">Change</summary>
                         <form action={changePlace} className="mt-1 flex flex-wrap gap-1.5">
@@ -79,7 +122,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                             {patterns.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                           </select>
                           <select name="pattern_week" aria-label="Starts in week" defaultValue={w.pattern_week ?? 1} className="rounded-md border border-[#C9D3CE] px-2 py-1 text-xs">
-                            {Array.from({ length: maxWeeks }, (_, i) => <option key={i} value={i + 1}>starts week {i + 1}</option>)}
+                            {Array.from({ length: maxWeeks }, (_, i) => <option key={i} value={i + 1}>{w.pattern_id ? place(w.pattern_id, i + 1) : anyPlace(i + 1)}</option>)}
                           </select>
                           <button className="rounded-md bg-[#0B6B5E] px-2 py-1 text-xs font-semibold text-white">Save</button>
                         </form>
@@ -88,22 +131,36 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     <td className="hidden text-[#4B5A53] md:table-cell">{w.phone ?? '—'}</td>
                     <td>{w.citizenship === 'NONEU' ? <>Non-EU {permitBadge(w.permit_expires)}</> : 'EU'}</td>
                     <td className="pr-4 text-right">
-                      <form action={archiveWorker}>
-                        <input type="hidden" name="branch" value={letter} /><input type="hidden" name="id" value={w.id} />
-                        <button className="text-xs font-semibold text-[#8F2414] hover:underline">Archive</button>
-                      </form>
+                      <a href={`/staff?branch=${letter}&archive=${w.id}`} className="text-xs font-semibold text-[#8F2414] hover:underline">Archive</a>
                     </td>
                   </tr>
                 ))}
                 {active.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-[#4B5A53]">No workers yet. Add the first one with the form on the right.</td></tr>}
               </tbody>
             </table>
-            {archived.length > 0 && (
-              <details className="border-t border-[#EEF1EF] px-4 py-3 text-sm text-[#6B7872]">
-                <summary className="cursor-pointer font-semibold">Archived ({archived.length})</summary>
-                {archived.map((w) => <div key={w.id} className="mt-1"><span className="font-mono text-xs">{w.code}</span> {w.full_name}</div>)}
-              </details>
-            )}
+            <details className="group border-t border-[#EEF1EF] px-4 py-3 text-sm">
+              <summary className="cursor-pointer list-none font-semibold text-[#0B6B5E] [&::-webkit-details-marker]:hidden">
+                <span className="group-open:hidden">Show archived ({archived.length})</span><span className="hidden group-open:inline">Hide archived ({archived.length})</span>
+              </summary>
+              {archived.length === 0 && <p className="mt-2 text-[#4B5A53]">Nobody has been archived. People who leave are listed here; their code is never used again.</p>}
+              <ul className="mt-1 divide-y divide-[#EEF1EF]">
+                {archived.map((w) => {
+                  const notice = notices.find((n) => n.worker_id === w.id), last = lastDay(w.id);
+                  return (
+                    <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[#4B5A53]">
+                      <span><span className="font-mono text-xs font-semibold">{w.code}</span> <b className="text-[#15201B]">{w.full_name}</b>{last ? <> · last day {longDay(last)}</> : ''}</span>
+                      {notice && (notice.done
+                        ? <span className="text-xs text-[#1D6B3E]">✓ Sodra was told the job ended (2-SD)</span>
+                        : <form action={markSodraSent.bind(null, notice.id)} className="flex flex-wrap items-center gap-2 text-xs">
+                            <input type="hidden" name="branch" value={letter} />
+                            <span className="text-[#7A4B00]">Tell Sodra the job has ended (2-SD notice) by {dayLabel(notice.due)}</span>
+                            <button className="rounded-md border border-[#C9D3CE] bg-white px-2 py-0.5 font-semibold hover:border-[#0B6B5E]">Mark as sent</button>
+                          </form>)}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
           </div>
 
           <div className="flex flex-col gap-5">
@@ -122,9 +179,9 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 <option value="">No pattern (shifts only by hand)</option>
                 {patterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.weeks} wk)</option>)}
               </select>
-              <label htmlFor="pattern_week" className="mb-1 block text-xs font-semibold">Starts in week of the cycle (a partner takes the other week)</label>
+              <label htmlFor="pattern_week" className="mb-1 block text-xs font-semibold">Place in the pattern (a partner takes the other one)</label>
               <select id="pattern_week" name="pattern_week" className={`${input} mb-3`} defaultValue="1">
-                {Array.from({ length: maxWeeks }, (_, i) => <option key={i} value={i + 1}>Week {i + 1}</option>)}
+                {Array.from({ length: maxWeeks }, (_, i) => <option key={i} value={i + 1}>{cap(anyPlace(i + 1))}</option>)}
               </select>
               <label htmlFor="phone" className="mb-1 block text-xs font-semibold">Phone (for SMS)</label>
               <input id="phone" name="phone" className={`${input} mb-3`} placeholder="+370 6…" />

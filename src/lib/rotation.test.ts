@@ -1,7 +1,7 @@
 // Tests for work patterns and the date helpers. Run: npm test
 import { describe, expect, it } from 'vitest';
 import { dayLabel, isoWeek, mondayOf, weekDays } from './dates';
-import { breakMinutes, coverage, cycleWeek, generateWeek, patternReport, type BreakRule, type Pattern, type PatternDay } from './rotation';
+import { breakMinutes, coverage, cycleWeek, generateWeek, patternReport, type BreakRule, type Pattern, type PatternDay, longWeekParity, startWeekLabel } from './rotation';
 
 // build a pattern from a short text per week: 7 characters, W = work (default times), - = rest; or explicit times
 const W = (s = '10:00', e = '22:00'): PatternDay => ({ start: s, end: e });
@@ -94,3 +94,24 @@ describe('reserves', () => {
     expect(generateWeek([{ id: 'B-019', station_id: 'GR', pattern_id: null, pattern_week: 1 }], [first], '2026-11-02', no)).toEqual([]);
   });
 });
+
+describe('Long week in even or odd weeks (how the Staff page says a person’s place in the pattern)', () => {
+  const D = { start: '10:00', end: '22:00' };
+  const longShort = { weeks: 2, anchor: '2026-11-02', days: [D, D, null, null, D, D, D, null, null, D, D, null, null, null] };   // week 1 long (5 days), week 2 short
+  it('the person who starts in week 1 has long weeks in odd weeks this November, the partner in even weeks', () => {
+    // Mon 16 Nov 2026 is calendar week 47: a long week for start week 1
+    expect(longWeekParity(longShort, 1, '2026-11-16')).toBe('odd');
+    expect(longWeekParity(longShort, 2, '2026-11-16')).toBe('even');
+    expect(startWeekLabel(longShort, 2, '2026-11-18')).toBe('long week in even weeks');
+  });
+  it('2026 has 53 calendar weeks, so in January the same people swap between even and odd — the label follows the calendar', () => {
+    expect(longWeekParity(longShort, 1, '2027-01-11')).toBe('even');           // week 2 of 2027 is a long week for start week 1
+  });
+  it('patterns without a long week keep the plain wording', () => {
+    const even = { weeks: 2, anchor: '2026-11-02', days: [D, null, D, null, D, null, null, null, D, null, D, null, D, null] };
+    expect(startWeekLabel(even, 2, '2026-11-16')).toBe('starts week 2');
+    expect(startWeekLabel({ weeks: 1, anchor: '2026-11-02', days: [D, D, D, D, D, null, null] }, 1, '2026-11-16')).toBe('the same every week');
+    expect(startWeekLabel(undefined, 2, '2026-11-16')).toBe('starts week 2');
+  });
+});
+
