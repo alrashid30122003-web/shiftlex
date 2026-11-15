@@ -13,6 +13,8 @@ const { closeMonth } = await import('./month');
 const { generateWeek, patternReport } = await import('./rotation');
 const { DEMO_START, getClock, setClockMode } = await import('./clock');
 const { publishWeek } = await import('./publish');
+const { escalateIfReal } = await import('./ticker');
+const { addDays, dayLabel } = await import('./dates');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
 
@@ -271,6 +273,38 @@ describe('Publishing a week built by hand', () => {
       expect(await publishWeek(q, jovita, a.id, monday)).toMatch(/published at least 7 days before it starts/);
       expect(await q('select published_by from schedule_weeks where branch_id = $1 and week_start = $2', [a.id, monday])).toEqual([{ published_by: jovita }]);
       expect(await publishWeek(q, jovita, a.id, monday)).toBe('Already published.');
+    });
+  });
+});
+
+describe('Escalation on the real date (the server timer)', () => {
+  it('demo mode: the timer leaves everything alone; real date: the reminder and the automatic offer fire by themselves', async () => {
+    await story(async (q) => {
+      await asSystem(q);
+      expect(await escalateIfReal(q)).toBeNull();                            // demo mode: the clock buttons run the job, not the timer
+
+      await as(q, 'asta@demo.shiftlex.lt');
+      const { today } = await setClockMode(q, true);                         // from here on: the real date
+      const day = addDays(today, 9);
+      const [jonas] = await q("select id, station_id from v_workers where code = 'B-001'");
+      const [shift] = await q(`insert into shifts (station_id, worker_id, day, start_time, end_time, rate) values ($1, $2, $3, '10:00', '22:00', 1)
+                               on conflict (station_id, day, worker_id) do update set kind = 'planned' returning id`, [jonas.station_id, jonas.id, day]);
+      await as(q, 'b-001@demo.shiftlex.lt');
+      const open = (await q('select report_sick($1) as id', [shift.id]))[0].id;
+
+      await asSystem(q);
+      const [cover] = await q('select id from covers where open_shift_id = $1', [open]);
+      const label = `B-GR ${dayLabel(day)}`;
+      expect(await escalateIfReal(q)).not.toContain(`reminder for ${label}`); // just reported: nothing is due yet
+      await q("update covers set opened_at = opened_at - interval '31 minutes' where id = $1", [cover.id]);
+      expect(await escalateIfReal(q)).toContain(`reminder for ${label}`);     // 30 min without anybody asked → reminder
+      expect(await escalateIfReal(q)).not.toContain(`reminder for ${label}`); // …once only
+      await q("update covers set opened_at = opened_at - interval '30 minutes' where id = $1", [cover.id]);
+      await escalateIfReal(q);                                               // 1 h → the system offers the shift itself
+      const events = (await q('select what from cover_events where cover_id = $1 and automatic order by id', [cover.id])).map((e) => e.what);
+      expect(events).toContain('Reminder SMS to the manager (30 min, nobody asked yet).');
+      expect(events).toContain('Manager did not act within 1 h — the system offers to candidate 1.');
+      expect((await q('select count(*)::int as n from offers where cover_id = $1', [cover.id]))[0].n).toBe(1);
     });
   });
 });

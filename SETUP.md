@@ -22,7 +22,7 @@ under the title); a manager or the general manager can press it, and it applies 
 
 **Use the real date** / **Switch to demo mode** change between them; the demo clock's position is remembered.
 All the "Check" tables below are written for **demo mode** (`npm run db:reset` also starts in demo mode).
-In real-date mode the reminders and automatic offers after a sick report are run by `/api/cron`, which a scheduler must call (not set up on this computer).
+On the real date the website's own server checks once a minute what is due after a sick report (reminder after 30 min, automatic offer after 1 h, general manager after 6 h, evening-before alert, expired offers). When it starts, the terminal shows "✓ Escalation timer: checks every 60 s (real date)"; later it only writes a line when it did something ("✓ Automatic: …"). It works while the website is running; in demo mode it is paused and the clock buttons do the same job. On Netlify there is no such server: there a scheduler has to call `/api/cron` (not set up yet).
 
 ## Start the website
 
@@ -41,7 +41,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (65): work patterns, rules engine, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch and publishing. They pass in both clock modes. All should be green |
+| `npm test` | Runs all automatic tests (66): work patterns, rules engine, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing and the escalation timer. They pass in both clock modes. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -229,6 +229,7 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - One clock for everything: `settings.demo_now` in the database. Empty = the real time; set = the demo clock. The SQL helpers `app_now()` / `app_today()` read it, and the website asks `src/lib/clock.ts` (`getClock`) — no page uses the computer's own clock or a fixed date any more.
 - `setClockMode` switches; migration `20261116100000_real_clock` adds `settings.demo_saved`, which remembers where the demo clock stood. Row-level security lets only a manager or the general manager change it.
 - The schedule, the worker's page (now with ← / → weeks) and the general manager's overview open on the week of "today"; "past" (no changes) is measured against the same clock.
+- `src/lib/ticker.ts` + `src/instrumentation.ts`: the escalation timer. When the server starts it begins checking once a minute; on the real date it runs the same `runEscalation()` as the demo clock buttons, in demo mode it does nothing. `runEscalation()` takes a database lock first, so two runs at the same time (timer and `/api/cron`) can never send a reminder twice.
 - `src/lib/publish.ts`: a week can be published as soon as it has shifts, also when it was built only by hand (before, the Publish button needed "Generate" first).
 
 **Tests (`npm test`)**
@@ -236,5 +237,5 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
 - `lib/timesheet.test.ts` (11): unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
 - `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
-- `lib/story.test.ts` (9): the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
+- `lib/story.test.ts` (10): the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

@@ -126,11 +126,14 @@ export async function sendNextOffer(q: Query, coverId: string, actor: Actor): Pr
   return text;
 }
 
-// The escalation job. Runs as the system every time the clock moves (demo buttons; in production a cron calls /api/cron).
+// The escalation job. Runs as the system: in demo mode every time the clock is moved with the buttons; on the real date
+// once a minute by the server's own timer (src/lib/ticker.ts) or, on serverless hosting, when a scheduler calls /api/cron.
 // Every automatic step is written to the cover's timeline, so the manager sees "while you were away".
 export async function runEscalation(q: Query): Promise<string[]> {
   const system: Actor = { userId: SYSTEM_USER, role: 'gm' };
   const done: string[] = [];
+  // one run at a time, wherever it was started from: a second run waits, then finds the steps already done (no double SMS)
+  await q("select pg_advisory_xact_lock(hashtext('shiftlex-escalation'))");
   // 1. offers nobody answered in time → expired (never counted against anyone) → next candidate
   for (const o of await q(`update offers set status = 'expired', answered_at = app_now()
                            where status = 'pending' and expires_at <= app_now() returning cover_id, worker_id`)) {

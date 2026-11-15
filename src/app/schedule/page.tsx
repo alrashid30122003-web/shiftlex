@@ -8,6 +8,7 @@ import { MovePanel } from '@/components/MovePanel';
 import { CoverPanel } from '@/components/CoverPanel';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
+import { timerEnabled } from '@/lib/ticker';
 import { addDays, dayLabel, isoWeek, mondayOf, weekDays, weekRange } from '@/lib/dates';
 import { RULES, checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
 import { addShift, answerLending, generateWeek, moveClock, publishWeek, setClockMode } from './actions';
@@ -121,7 +122,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           ) : (
             <>
               <span className="font-semibold">Today: {clock.label}</span>
-              <span className="text-xs text-[#4B5A53]">the real date and time in Lithuania</span>
+              <span className="text-xs text-[#4B5A53]">the real date and time in Lithuania{timerEnabled() ? ' · after a sick report, reminders and offers are sent automatically (checked every minute)' : ''}</span>
               <button formAction={setClockMode.bind(null, false)} title="Freezes the clock on the demo stories' day (28 Oct 2026) for presenting"
                 className="ml-auto rounded-md border border-[#C9D3CE] px-2.5 py-1 text-xs font-semibold hover:border-[#0B6B5E]">Switch to demo mode</button>
             </>
