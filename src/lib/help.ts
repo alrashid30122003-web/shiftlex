@@ -50,6 +50,10 @@ export const HELP = {
     title: 'All branches',
     text: 'One card per restaurant with this week’s numbers. A red card has a shift with nobody yet. Click a card to open that restaurant’s schedule.',
   },
+  busyDay: {
+    title: 'Busy day',
+    text: 'A big booking, a festival, a match night: on a busy day some stations need more people than usual. Choose the day, or several days in a row, and say how many people each station needs. The schedule then shows in red where too few people are planned.',
+  },
   clock: {
     title: 'Real time or demo mode',
     text: 'Normally the site uses the real clock. Demo mode pretends it is Wed 28 Oct 2026, so the example story can be shown again and again. Switch back to real time when you are done.',

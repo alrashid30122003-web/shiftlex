@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (77): work patterns, rules engine, the plain-language rule texts and glossary, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer and archiving with Undo. They pass in both clock modes. All should be green |
+| `npm test` | Runs all automatic tests (83): work patterns, rules engine, the plain-language rule texts and glossary, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo and busy days. They pass in both clock modes. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -128,6 +128,21 @@ Branch A uses **Long / short week** (week 1 Mon, Tue, Fri, Sat, Sun; week 2 Wed,
 | Click a **leave** cell | "Take the leave away (back to a rest day)" |
 
 `npm run db:reset` afterwards (or tell the chat to put the test back).
+
+## Check: busy days (more people needed than usual)
+
+A **busy day** is a day when the restaurant expects more guests (a big booking, a festival), so some stations need more
+people than usual. There is no "usual busy weekday": a day that is not marked needs each station's normal number
+(1, unless you changed it under Stations on the Staff page).
+
+| Click | You should see |
+|---|---|
+| **Schedule** → a week that is still ahead → **+ Busy day** (or click a day's name at the top of the grid) | The form "Busy day · Fri … – Sun …": first and last busy day, one number per station ("normally 1"), a note |
+| Grill **2**, Bar **3**, note "Company party, 60 guests" → **Save busy days** | "Busy days saved: Fri … – Sun … · Grill 2, Bar 3." An amber line "Busy days this week" with **Change**; the three day names turn amber with "BUSY DAY" |
+| **Generate** the week | The red box "Too few people planned" lists those days, e.g. "Grill: Fri 27 1 of 2 (busy day)". Click a **day off** of the partner to add the extra shift (it is checked against the law) |
+| Open the form for another weekend → **Copy from last busy day (…)** | The numbers and the note are filled in from the last busy day; the dates you typed stay |
+| Open a saved busy day → **Back to normal days** | "…: back to the normal number of people." (the rows are kept in the database, nobody deletes) |
+| Any **Monday** (demo mode: move the clock to a Monday) → a branch manager's **Inbox** | "Busy weekend coming? Set it now, so you can send the schedule to workers 7 days ahead" — the link opens next week's schedule on the busy-day form for Friday to Sunday. Sent once per Monday to each branch manager, not to the general manager |
 
 ## Check: step 3 (Labour Code rules engine)
 
@@ -263,11 +278,18 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - Staff page: the confirmation dialog (`?archive=<id>`), the green bar with Undo for 10 seconds (`components/UndoBar.tsx`), "Show archived (n)" with the Sodra notice and "Mark as sent".
 - "long week in even / odd weeks" (`longWeekParity` in `src/lib/rotation.ts`) is worked out from this week's calendar number. 2026 has 53 weeks, so in January the same people swap between even and odd, and the label follows.
 
+**Busy days (16 Nov 2026)**
+- Migration `20261116150000_busy_days`: table `busy_days` (one row per branch and day: `needs` = people needed per station that day, `note`, `cancelled` instead of deleting), readable and changeable only by the branch's manager and the general manager; `settings.busy_reminded` (the Monday the reminder was last sent).
+- `src/lib/busy.ts`: `need()` (the busy day's number, otherwise the station's normal one — no per-weekday default), `saveBusyDays` (one set of numbers and one note for every day from the first to the last, at most 14 days in a row, not in the past), `lastBusyDay` (for "Copy from last busy day"), `removeBusyDays`, `mondayReminder` (once per Monday, an Inbox message to each branch manager).
+- The reminder is sent by whatever runs the automatic job: the server's timer on the real date, `/api/cron` on serverless hosting, the clock buttons in demo mode.
+- Busy days do not create shifts by themselves: they raise the number a station needs, so the schedule's "Too few people planned" box shows the gap and the manager adds the extra shifts, each checked against the law.
+
 **Tests (`npm test`)**
 - `lib/rules/messages.test.ts` (5): every rule has its three texts and no rule number in the title; the engine's numbers arrive in the sentence; the glossary rewrites the system's own messages; every help text is 2–3 sentences.
+- `lib/busy.test.ts` (4): a busy day needs the manager's number and every other day the normal one; a quiet weekend needs 1 per station; ranges of days; how busy days are shown.
 - `lib/rotation.test.ts` (15): long week in even or odd weeks (and the swap in January 2027); the 4/3 rotation as two patterns, long / short weeks (R2 without breaks, legal with them), the kitchen example (Fri 09–23 has a 2 h break; a window across two weeks breaks R2), closed on holidays, reserves.
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
 - `lib/timesheet.test.ts` (11): unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
 - `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
-- `lib/story.test.ts` (13): archiving with a last working day (later shifts removed, earlier kept, 2-SD deadline, Undo puts all back; another branch's manager and a worker cannot; phone numbers `+3706000NNNN`); the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
+- `lib/story.test.ts` (15): busy days in the database (Friday to Sunday with one set of numbers, copy from the last busy day, back to normal keeps the rows, another branch's manager is refused; the Monday reminder goes once to each branch manager with a link to next week); archiving with a last working day (later shifts removed, earlier kept, 2-SD deadline, Undo puts all back; another branch's manager and a worker cannot; phone numbers `+3706000NNNN`); the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

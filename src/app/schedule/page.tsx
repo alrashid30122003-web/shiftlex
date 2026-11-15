@@ -14,8 +14,9 @@ import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
 import { addDays, dayLabel, isoWeek, longDay, mondayOf, weekDays, weekRange } from '@/lib/dates';
 import { W, pay, plain } from '@/lib/words';
+import { busyDays, daysInRange, groupBusy, lastBusyDay, need, needsSummary, rangeLabel } from '@/lib/busy';
 import { checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
-import { addShift, answerLending, generateWeek, moveClock, publishWeek, setClockMode } from './actions';
+import { addShift, answerLending, copyBusy, generateWeek, moveClock, publishWeek, removeBusy, saveBusy, setClockMode } from './actions';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
@@ -35,10 +36,13 @@ async function coverData(q: Query, openShiftId: string) {
 
 // Manager: own branch only (the database refuses anything else). General manager: ?branch=A|B|C.
 // Any week: ?week=YYYY-MM-DD (its Monday). Default = the week of today (in demo mode: the demo story's week 44).
-export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ branch?: string; week?: string; msg?: string; move?: string; cover?: string; add?: string }> }) {
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ branch?: string; week?: string; msg?: string; move?: string; cover?: string; add?: string; busy?: string; copy?: string }> }) {
   const s = await requireRole('manager', 'gm');
   const params = await searchParams;
   const letter = branchLetterFor(s, params.branch);
+  // ?busy=2026-11-20 or ?busy=2026-11-20_2026-11-22 opens the busy-day form for that day or those days
+  const [busyFirst, busyLast = busyFirst] = (params.busy ?? '').split('_');
+  const busyRange = daysInRange(busyFirst, busyLast);
   const data = await asUser(s.userId, async (q) => {
     const clock = await getClock(q);
     const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(params.week ?? '') ? params.week! : clock.today);
@@ -63,10 +67,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       away: await q(`select e.id, e.at, e.what from cover_events e join covers c on c.id = e.cover_id
                      where c.branch_id = $1 and e.automatic and e.at > app_now() - interval '12 hours' order by e.id desc limit 8`, [branch.id]),
       cover: params.cover ? await coverData(q, params.cover) : null,
+      // busy days of this week; and for the busy-day form (?busy=first_last): what is saved for its first day, and the last busy day to copy from
+      busy: await busyDays(q, branch.id, days[0], days[6]),
+      busyForm: busyRange ? { existing: (await busyDays(q, branch.id, busyRange[0], busyRange[0]))[0] ?? null, last: await lastBusyDay(q, branch.id, busyRange[0]) } : null,
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, workers: own, shifts, checkShifts, week, approvals, away, cover } = data;
+  const { clock, monday, days, branch, stations, workers: own, shifts, checkShifts, week, approvals, away, cover, busy, busyForm } = data;
   const today = clock.today;
   // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
@@ -78,7 +85,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   // every station needs `headcount` people every day: days with fewer (an open shift waiting for cover counts as covered)
   const planned = (st: Station, d: string) => shifts.filter((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave').length;
   const gaps = shifts.length === 0 ? [] : stations
-    .map((st) => ({ st, days: days.filter((d) => planned(st, d) < (st.headcount ?? 1)) }))
+    .map((st) => ({ st, days: days.filter((d) => planned(st, d) < need(st, d, busy)) }))
     .filter((g) => g.days.length > 0);
   const gapDays = gaps.reduce((n, g) => n + g.days.length, 0);
   // adding a shift by hand: ?add=<worker id>_<day>, only for a day from today on where that person has nothing yet
@@ -90,6 +97,12 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const open = shifts.filter((x) => x.worker_id === null).length;
   const sick = shifts.filter((x) => x.kind === 'sick').length;
   const link = (m: string) => `/schedule?branch=${letter}&week=${m}`;
+  // busy days: the form opens for a day from today on; the button offers Friday to Sunday of this week when they are still ahead
+  const busyLink = (from: string, to = from) => `/schedule?branch=${letter}&week=${monday}&busy=${from}${to !== from ? `_${to}` : ''}`;
+  const busyOpen = busyRange && busyForm && busyRange[0] >= today ? { from: busyRange[0], to: busyRange[busyRange.length - 1], ...busyForm } : null;
+  const copied = busyOpen && params.copy && busyOpen.last ? busyOpen.last : null;
+  const firstFree = days.find((d) => d >= today);
+  const busyButton = !firstFree ? null : days[4] >= today ? busyLink(days[4], days[6]) : busyLink(firstFree);
 
   return (
     <>
@@ -171,6 +184,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             {monday !== mondayOf(today) && <a href={link(mondayOf(today))} className="rounded-lg border border-[#0B6B5E] bg-white px-3 py-2 text-[#0B6B5E]">This week</a>}
             <a href={link(addDays(monday, 7))} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2">Week {isoWeek(addDays(monday, 7))} →</a>
           </div>
+          {busyButton && <a href={busyButton} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2 text-sm font-semibold hover:border-[#0B6B5E]">+ Busy day</a>}
           {!week?.published_at && (
             <div className="ml-auto flex gap-2">
               <form action={generateWeek}>
@@ -187,10 +201,60 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           )}
         </div>
 
+        {busy.length > 0 && (
+          <div className="mb-4 rounded-lg border border-[#EBD3AE] bg-[#FFF8EC] px-4 py-2.5 text-sm text-[#7A4B00]">
+            <div className="flex items-center font-semibold">Busy days this week<Help topic="busyDay" /></div>
+            {groupBusy(busy).map((b) => (
+              <div key={b.from}><b>{rangeLabel(b.from, b.to)}</b> · needs {needsSummary(b.needs, stations) || 'the normal number of people'}{b.note ? <> · “{b.note}”</> : ''}
+                {b.to >= today && <> · <a href={busyLink(b.from < today ? today : b.from, b.to)} className="font-semibold underline">Change</a></>}</div>
+            ))}
+          </div>
+        )}
+
+        {busyOpen && (
+          <form key={`${busyOpen.from}_${busyOpen.to}_${params.copy ?? ''}`} action={saveBusy} className="mb-4 rounded-xl border-[1.5px] border-[#0B6B5E] bg-white p-4 text-sm">
+            <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
+            <input type="hidden" name="range" value={`${busyOpen.from}_${busyOpen.to}`} />
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center text-xs font-semibold text-[#0B6B5E]">Busy day<Help topic="busyDay" /></div>
+                <div className="text-lg font-bold">{rangeLabel(busyOpen.from, busyOpen.to)}{busyOpen.existing ? <span className="ml-2 text-sm font-medium text-[#7A4B00]">already marked as busy</span> : ''}</div>
+                <div className="max-w-[760px] text-xs text-[#4B5A53]">Expecting more guests? Say how many people each station needs. The schedule then shows where too few are planned, so you can add shifts before you send the week to workers. A day you do not mark keeps the normal number.</div>
+              </div>
+              <a href={link(monday)} className="text-sm font-semibold text-[#4B5A53] hover:underline">Cancel</a>
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <label className="text-xs font-semibold">First busy day<input name="from" type="date" required min={today} defaultValue={busyOpen.from} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
+              <label className="text-xs font-semibold">Last busy day<input name="to" type="date" required min={today} defaultValue={busyOpen.to} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
+              <span className="pb-2 text-xs text-[#4B5A53]">Days in a row get the same numbers, for example Friday to Sunday. For one day, give the same date twice.</span>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+              {stations.map((st) => (
+                <label key={st.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#F3F5F4] px-3 py-2">
+                  <span className="font-semibold">{st.name} <span className="block text-xs font-normal text-[#6B7872]">normally {st.headcount ?? 1}</span></span>
+                  <input name={`need_${st.id}`} type="number" min={1} max={50} required aria-label={`${st.name}: people needed`}
+                    defaultValue={(copied ?? busyOpen.existing)?.needs[st.id] ?? st.headcount ?? 1} className="w-16 rounded-md border border-[#C9D3CE] bg-white px-2 py-1 text-right text-sm" />
+                </label>
+              ))}
+            </div>
+            <label className="mt-3 block text-xs font-semibold">Note: why is it busy?
+              <input name="note" maxLength={200} defaultValue={(copied ?? busyOpen.existing)?.note ?? ''} placeholder="e.g. company party, 60 guests" className="mt-0.5 block w-full rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" />
+            </label>
+            {copied && <p className="mt-2 text-xs font-semibold text-[#0A5449]">Filled in from the last busy day, {longDay(copied.day)}. Change anything you like, then save.</p>}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Save busy days</button>
+              {busyOpen.last
+                ? <button formAction={copyBusy} formNoValidate className="rounded-lg border border-[#0B6B5E] bg-white px-4 py-2 text-sm font-semibold text-[#0B6B5E]">Copy from last busy day ({dayLabel(busyOpen.last.day)})</button>
+                : <span className="text-xs text-[#6B7872]">No earlier busy day to copy from yet.</span>}
+              {busyOpen.existing && <button formAction={removeBusy} formNoValidate className="rounded-lg border border-[#C2412C] bg-white px-4 py-2 text-sm font-semibold text-[#8F2414]">Back to normal days</button>}
+            </div>
+          </form>
+        )}
+
         {gaps.length > 0 && (
           <div className="mb-4 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-2.5 text-sm text-[#8F2414]">
             <div className="font-semibold">Too few people planned at {gaps.length === 1 ? 'one station' : `${gaps.length} stations`} on some days</div>
-            {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code} (needs {g.st.headcount ?? 1}): {g.days.map((d) => `${dayLabel(d)} ${planned(g.st, d)}/${g.st.headcount ?? 1}`).join(', ')}</div>)}
+            {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code}: {g.days.map((d) => `${dayLabel(d)} ${planned(g.st, d)} of ${need(g.st, d, busy)}${busy.some((x) => x.day === d) ? ' (busy day)' : ''}`).join(', ')}</div>)}
             <div className="mt-1 text-xs">Give someone that station and a pattern whose days fit (Staff page) and generate again — or click a day off to add a shift by hand.</div>
           </div>
         )}
@@ -238,7 +302,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
 
         {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} problems={violations.filter((v) => v.level === 'error' && v.worker_id === moving.worker_id && flags(v, moving.day))} letter={letter} monday={monday} published={!!week?.published_at} today={today} />}
 
-        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} violations={violations} selected={moving?.id}
+        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)}
+          violations={violations} selected={moving?.id}
           moveHref={(x) => (x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= today ? `/schedule?branch=${letter}&week=${monday}&move=${x.id}` : null)}
           coverHref={(x) => `/schedule?branch=${letter}&week=${monday}&cover=${x.id}`}
           addHref={(wid, d) => (d >= today ? `/schedule?branch=${letter}&week=${monday}&add=${wid}_${d}` : null)} />

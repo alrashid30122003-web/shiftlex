@@ -6,11 +6,12 @@
 import { asUser, type Query } from './db';
 import { getClock } from './clock';
 import { SYSTEM_USER, runEscalation } from './cover';
+import { mondayReminder } from './busy';
 
 // One check. null = demo mode, nothing was looked at; otherwise the list of automatic steps that were due.
 export async function escalateIfReal(q: Query): Promise<string[] | null> {
   if ((await getClock(q)).demo) return null;
-  return runEscalation(q);
+  return [...await runEscalation(q), ...await mondayReminder(q)];   // + on Mondays: "busy weekend coming?" to the branch managers
 }
 
 // Off on serverless hosting and while building; ESCALATION_TIMER=off in .env.local switches it off by hand.

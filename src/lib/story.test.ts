@@ -15,6 +15,7 @@ const { DEMO_START, getClock, setClockMode } = await import('./clock');
 const { publishWeek } = await import('./publish');
 const { escalateIfReal } = await import('./ticker');
 const { archiveWorker, unarchiveWorker, workersForWeek } = await import('./archive');
+const { BUSY_REMINDER_TITLE, busyDays, lastBusyDay, mondayReminder, need, removeBusyDays, saveBusyDays } = await import('./busy');
 const { addDays, dayLabel } = await import('./dates');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
@@ -363,6 +364,71 @@ describe('Archiving a worker with a last working day', () => {
       await as(q, 'lina@demo.shiftlex.lt');
       expect((await q("select phone from v_workers where code in ('A-001', 'B-012', 'C-003') order by code")).map((w) => w.phone))
         .toEqual(['+37060001001', '+37060002012', '+37060003003']);
+    });
+  });
+});
+
+describe('Busy days in the database', () => {
+  it('Friday to Sunday get one set of numbers; “copy from last busy day” gives them back; back to normal keeps the rows', async () => {
+    await story(async (q) => {
+      const asta = await as(q, 'asta@demo.shiftlex.lt');                      // Wed 28 Oct, Manager B
+      const [b] = await q("select id from branches where letter = 'B'");
+      const stations = await q<{ id: string; code: string; name: string; headcount: number }>('select id, code, name, headcount from stations where branch_id = $1 order by sort', [b.id]);
+      const grill = stations.find((s) => s.code === 'GR')!, bar = stations.find((s) => s.code === 'BA')!;
+      const numbers = { [grill.id]: '2', [bar.id]: '3' };                     // as typed in the form; the other stations stay normal
+
+      expect((await saveBusyDays(q, asta, b.id, '2026-10-27', '2026-10-27', numbers, '')).msg).toBe('A busy day cannot be in the past.');
+      expect((await saveBusyDays(q, asta, b.id, '2026-11-06', '2026-11-08', {}, '')).msg).toMatch(/normal numbers for every station/);
+      expect((await saveBusyDays(q, asta, b.id, '2026-11-06', '2026-11-08', { [grill.id]: '0' }, '')).msg).toMatch(/People needed at Grill/);
+
+      const saved = await saveBusyDays(q, asta, b.id, '2026-11-06', '2026-11-08', numbers, ' Company party, 60 guests ');
+      expect(saved).toEqual({ ok: true, msg: 'Busy days saved: Fri 6 – Sun 8 · Grill 2, Bar 3. The schedule now shows where more people are needed.' });
+      const week = await busyDays(q, b.id, '2026-11-02', '2026-11-08');
+      expect(week.map((d) => [d.day, d.note])).toEqual([['2026-11-06', 'Company party, 60 guests'], ['2026-11-07', 'Company party, 60 guests'], ['2026-11-08', 'Company party, 60 guests']]);
+      expect(['2026-11-05', '2026-11-06', '2026-11-08'].map((d) => [need(grill, d, week), need(bar, d, week)])).toEqual([[1, 1], [2, 3], [2, 3]]);   // Thursday is a normal day
+
+      // the next busy weekend: the form is filled in from the last one
+      const last = await lastBusyDay(q, b.id, '2026-11-13');
+      expect([last!.day, last!.note, last!.needs[grill.id], last!.needs[bar.id]]).toEqual(['2026-11-08', 'Company party, 60 guests', 2, 3]);
+      expect(await lastBusyDay(q, (await q("select id from branches where letter = 'B'"))[0].id, '2026-11-06')).toMatchObject({ day: '2026-11-08' });   // none before: the latest saved
+
+      // saving a day again changes it (one row per day), and taking it back keeps the row
+      await saveBusyDays(q, asta, b.id, '2026-11-08', '2026-11-08', { [grill.id]: '3' }, 'Sunday brunch');
+      expect((await busyDays(q, b.id, '2026-11-08', '2026-11-08'))[0]).toMatchObject({ note: 'Sunday brunch', needs: { [grill.id]: 3, [bar.id]: 1 } });
+      expect((await removeBusyDays(q, b.id, '2026-11-06', '2026-11-08')).msg).toBe('Fri 6 – Sun 8: back to the normal number of people.');
+      expect(await busyDays(q, b.id, '2026-11-02', '2026-11-08')).toEqual([]);
+      expect((await q('select count(*)::int as n from busy_days where branch_id = $1 and cancelled', [b.id]))[0].n).toBe(3);
+
+      // another branch's manager neither sees nor sets branch B's busy days; a worker sees none
+      await saveBusyDays(q, asta, b.id, '2026-11-06', '2026-11-06', numbers, 'x');
+      const tomas = await as(q, 'tomas@demo.shiftlex.lt');
+      expect(await busyDays(q, b.id, '2026-11-02', '2026-11-08')).toEqual([]);
+      expect(await saveBusyDays(q, tomas, b.id, '2026-11-07', '2026-11-07', numbers, 'x').then((r) => r.ok, () => false)).toBe(false);   // refused by the database
+    });
+  });
+
+  it('every Monday each branch manager gets one Inbox message with a link to next week’s schedule — once, and on no other day', async () => {
+    await story(async (q) => {
+      await asSystem(q);
+      expect(await mondayReminder(q)).toEqual([]);                            // Wed 28 Oct: not a Monday
+      await clock(q, 5 * 1440);                                               // → Mon 2 Nov 08:00
+      const managers = (await q("select count(*)::int as n from profiles where role = 'manager'"))[0].n;
+      expect(await mondayReminder(q)).toEqual([`busy-weekend reminder to ${managers} managers`]);
+      expect(await mondayReminder(q)).toEqual([]);                            // the same Monday: only once
+
+      await as(q, 'asta@demo.shiftlex.lt');
+      const mine = await q("select title, body, link from notifications where channel = 'inbox' and to_user = app_user() and title = $1", [BUSY_REMINDER_TITLE]);
+      expect(mine).toEqual([{ title: 'Busy weekend coming? Set it now, so you can send the schedule to workers 7 days ahead',
+        body: 'Next weekend is Fri 13 – Sun 15. If you expect more guests, mark those days as busy and say how many people each station needs. Week 46 starts on Mon 9: send it to workers today to give them 7 days’ notice.',
+        link: '/schedule?branch=B&week=2026-11-09&busy=2026-11-13_2026-11-15' }]);
+      await as(q, 'lina@demo.shiftlex.lt');                                   // the general manager is not asked
+      expect(await q("select 1 from notifications where to_user = app_user() and title = $1", [BUSY_REMINDER_TITLE])).toEqual([]);
+
+      await asSystem(q);
+      await clock(q, 1440);                                                   // Tuesday
+      expect(await mondayReminder(q)).toEqual([]);
+      await clock(q, 6 * 1440);                                               // the next Monday: again
+      expect(await mondayReminder(q)).toHaveLength(1);
     });
   });
 });

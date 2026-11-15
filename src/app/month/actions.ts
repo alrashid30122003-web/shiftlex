@@ -5,6 +5,7 @@ import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { closeMonth, isMonth } from '@/lib/month';
 import { SYSTEM_USER, runEscalation } from '@/lib/cover';
+import { mondayReminder } from '@/lib/busy';
 
 const back = (letter: string, month: string, msg: string) => redirect(`/month?branch=${letter}&month=${month}&msg=${encodeURIComponent(msg)}`);
 
@@ -28,6 +29,6 @@ export async function nextDay(form: FormData) {
   const letter = branchLetterFor(s, String(form.get('branch')));
   const [moved] = await asUser(s.userId, (q) => q(`update settings set demo_now = demo_now + interval '1 day' where demo_now is not null
                                                    returning to_char(demo_now at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t`));
-  await asUser(SYSTEM_USER, (q) => runEscalation(q));
+  await asUser(SYSTEM_USER, async (q) => { await runEscalation(q); await mondayReminder(q); });
   back(letter, String(form.get('month')), moved ? `Clock is now ${moved.t}.` : 'The site uses the real clock, so it cannot be moved. Switch to demo mode first.');
 }

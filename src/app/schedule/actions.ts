@@ -10,6 +10,7 @@ import { checkChange, checkWorker, type WorkShift } from '@/lib/rules/rules';
 import { oneLine } from '@/lib/rules/messages';
 import { publishWeek as publish } from '@/lib/publish';
 import { workersForWeek } from '@/lib/archive';
+import { daysInRange, mondayReminder, removeBusyDays, saveBusyDays } from '@/lib/busy';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
 type Week = { userId: string; monday: string; branchId: string; week: Row | undefined; today: string };
@@ -159,7 +160,7 @@ export async function moveClock(minutes: number, form: FormData) {
                              returning to_char(demo_now at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t`, [minutes]);
     return moved ? `Clock is now ${moved.t}.` : 'The site uses the real clock, so it cannot be moved. Switch to demo mode first.';
   }, async () => {
-    const done = await asUser(SYSTEM_USER, (q) => runEscalation(q));
+    const done = await asUser(SYSTEM_USER, async (q) => [...await runEscalation(q), ...await mondayReminder(q)]);
     return done.length ? ` Automatic: ${done.join(' · ')}`.replace(/\.?$/, '.') : ' Nothing automatic was due.';
   });
 }
@@ -247,3 +248,27 @@ export async function changeShift(action: 'times' | 'remove' | 'leave', form: Fo
     return `${dayLabel(shift.day)}: ${shift.worker} now works ${start}–${end}. It follows all rules.${warn}`;
   });
 }
+
+// ---------- busy days: more people needed than usual ----------
+const busyNeeds = (form: FormData) => Object.fromEntries([...form.entries()].filter(([k]) => k.startsWith('need_')).map(([k, v]) => [k.slice(5), String(v)]));
+
+// Save one set of numbers and one note for every day from the first to the last busy day.
+export async function saveBusy(form: FormData) {
+  await onWeek(form, async (q, { userId, branchId }) =>
+    (await saveBusyDays(q, userId, branchId, String(form.get('from')), String(form.get('to')), busyNeeds(form), String(form.get('note') ?? ''))).msg);
+}
+
+// "Copy from last busy day": open the form again for the typed days, filled in with the last busy day's numbers and note.
+export async function copyBusy(form: FormData) {
+  const s = await requireRole('manager', 'gm');
+  const letter = branchLetterFor(s, String(form.get('branch')));
+  const from = String(form.get('from')), to = String(form.get('to'));
+  const range = daysInRange(from, to) ? `${from}_${to}` : String(form.get('range'));
+  redirect(`/schedule?branch=${letter}&week=${mondayOf(String(form.get('week')))}&busy=${range}&copy=1`);
+}
+
+// Back to normal days.
+export async function removeBusy(form: FormData) {
+  await onWeek(form, async (q, { branchId }) => (await removeBusyDays(q, branchId, String(form.get('from')), String(form.get('to')))).msg);
+}
+

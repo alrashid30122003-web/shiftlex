@@ -23,8 +23,9 @@ const cellStyle: Record<string, string> = {
 export const flags = (v: Violation, day: string) =>
   ['R2', 'R3', 'R5', 'R7'].includes(v.rule) ? day >= v.days[0] && day <= v.days[1] : v.days.includes(day);
 
-export function ScheduleGrid({ stations, workers, shifts, branch, days, today, violations = [], moveHref, coverHref, addHref, selected }: {
+export function ScheduleGrid({ stations, workers, shifts, branch, days, today, busy = [], busyHref, violations = [], moveHref, coverHref, addHref, selected }: {
   stations: Station[]; workers: Worker[]; shifts: Shift[]; branch: string; days: string[]; today?: string;
+  busy?: { day: string; note: string }[]; busyHref?: (day: string) => string | null;
   violations?: Violation[]; moveHref?: (s: Shift) => string | null; coverHref?: (s: Shift) => string;
   addHref?: (workerId: string, day: string) => string | null; selected?: string;
 }) {
@@ -40,9 +41,14 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, v
     <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white p-4">
       <div className="grid min-w-[980px] grid-cols-[220px_repeat(7,minmax(0,1fr))] gap-1.5">
         <div />
-        {days.map((d) => (
-          <div key={d} className={`rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${d === today ? 'bg-[#15201B] text-white' : HOLIDAYS.has(d) ? 'bg-[#E8EFFC] text-[#1F4489]' : 'bg-[#F3F5F4]'}`}>{dayLabel(d)}{d === today ? ' · today' : ''}</div>
-        ))}
+        {days.map((d) => {
+          const b = busy.find((x) => x.day === d), href = busyHref?.(d);
+          const cls = `block rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${d === today ? 'bg-[#15201B] text-white' : b ? 'bg-[#FFF1D6] text-[#7A4B00]' : HOLIDAYS.has(d) ? 'bg-[#E8EFFC] text-[#1F4489]' : 'bg-[#F3F5F4]'} ${href ? 'hover:ring-1 hover:ring-[#0B6B5E]' : ''}`;
+          const label = <>{dayLabel(d)}{d === today ? ' · today' : ''}{b ? <span className="block text-[10px] font-bold uppercase tracking-wide">busy day</span> : ''}</>;
+          return href
+            ? <a key={d} href={href} title={b ? `Busy day${b.note ? `: ${b.note}` : ''} — click to change` : 'Mark this day as busy (more people needed)'} className={cls}>{label}</a>
+            : <div key={d} className={cls}>{label}</div>;
+        })}
         {stations.sort((a, b) => a.sort - b.sort).map((st) => {
           const rows = workers.filter((w) => w.station_id === st.id).sort((a, b) => (a.pattern_week ?? 9) - (b.pattern_week ?? 9) || a.full_name.localeCompare(b.full_name));
           const hasOpen = days.some((d) => openOn(st.id, d));
@@ -105,7 +111,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, v
       </div>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#4B5A53]">
         <span>Shifts come from each person’s work pattern (wk = the week of the cycle they started in)</span>
-        <span>Blue = public holiday, {W.doublePay}</span><span>Orange = sick</span><span>Dashed green = {W.nobodyYet}</span><span>Red = a law problem — click it to see the fix</span>{moveHref && <span>Click a shift to change it, a day off to add one</span>}
+        <span>Blue = public holiday, {W.doublePay}</span><span>Orange = sick</span><span>Amber day = busy day, more people needed</span><span>Dashed green = {W.nobodyYet}</span><span>Red = a law problem — click it to see the fix</span>{moveHref && <span>Click a shift to change it, a day off to add one</span>}
       </div>
     </div>
   );
