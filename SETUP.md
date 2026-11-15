@@ -10,6 +10,20 @@ We work on this computer only (http://localhost:3000). Tested work is pushed to 
 (shiftlex.netlify.app) is **not** updated: every commit message carries `[skip netlify]`, which tells Netlify to skip it.
 The public site stays as it was on 12 Nov until we decide to deploy again; the first push without that mark deploys everything.
 
+## Real date or demo mode
+
+ShiftLex has one clock, kept in the database, and two ways to run it. The switch is on the **Schedule** page (the clock bar
+under the title); a manager or the general manager can press it, and it applies to everybody.
+
+| Mode | The clock bar shows | What it is for |
+|---|---|---|
+| **Real date** (on this computer since 16 Nov 2026) | "Today: Mon 16 Nov 00:07 · the real date and time in Lithuania" | Planning real weeks. The schedule, the worker's page, the overview and Month end open on the current week / month; past days cannot be changed |
+| **Demo mode** | "Demo clock: Wed 28 Oct 08:00" and the +30 min … +1 day buttons | Presenting the thesis stories. The clock is frozen on the demo day and moves only with the buttons, so the stories run the same every time |
+
+**Use the real date** / **Switch to demo mode** change between them; the demo clock's position is remembered.
+All the "Check" tables below are written for **demo mode** (`npm run db:reset` also starts in demo mode).
+In real-date mode the reminders and automatic offers after a sick report are run by `/api/cron`, which a scheduler must call (not set up on this computer).
+
 ## Start the website
 
 In VS Code: **File → Open Folder** → the `shiftlex` folder → **Terminal → New Terminal**, then:
@@ -27,7 +41,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (62): work patterns, rules engine, security, both step 4 stories, the timesheet, the month-end close and the patterns in the database. All should be green |
+| `npm test` | Runs all automatic tests (65): work patterns, rules engine, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch and publishing. They pass in both clock modes. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -211,10 +225,16 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - 7 shared examples: 4/3 rotation (two halves), Long / short week, a 2-week kitchen cycle with Friday and Saturday times of their own, weekend part-time, 1 day on / 1 day off, Monday–Friday 08–17.
 - Found with a real restaurant's schedule (Excel, not imported): 12 h shifts on a long week are 60 h without breaks (R2), 50 h with them; and a 7-day window that crosses two calendar weeks can reach 54.5 h although each calendar week is legal — why the check uses rolling windows.
 
+**Real date or demo mode (16 Nov 2026)**
+- One clock for everything: `settings.demo_now` in the database. Empty = the real time; set = the demo clock. The SQL helpers `app_now()` / `app_today()` read it, and the website asks `src/lib/clock.ts` (`getClock`) — no page uses the computer's own clock or a fixed date any more.
+- `setClockMode` switches; migration `20261116100000_real_clock` adds `settings.demo_saved`, which remembers where the demo clock stood. Row-level security lets only a manager or the general manager change it.
+- The schedule, the worker's page (now with ← / → weeks) and the general manager's overview open on the week of "today"; "past" (no changes) is measured against the same clock.
+- `src/lib/publish.ts`: a week can be published as soon as it has shifts, also when it was built only by hand (before, the Publish button needed "Generate" first).
+
 **Tests (`npm test`)**
 - `lib/rotation.test.ts` (12): the 4/3 rotation as two patterns, long / short weeks (R2 without breaks, legal with them), the kitchen example (Fri 09–23 has a 2 h break; a window across two weeks breaks R2), closed on holidays, reserves.
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
 - `lib/timesheet.test.ts` (11): unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
 - `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
-- `lib/story.test.ts` (6): branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
+- `lib/story.test.ts` (9): the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

@@ -4,11 +4,13 @@ import { redirect } from 'next/navigation';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser, type Query, type Row } from '@/lib/db';
 import { breakMinutes, generateWeek as fromPatterns, type Pattern, type PatternWorker } from '@/lib/rotation';
-import { DEMO_TODAY, HOLIDAYS, addDays, dayLabel, isoWeek, mondayOf } from '@/lib/dates';
-import { checkChange, checkPublish, checkWorker, type WorkShift } from '@/lib/rules/rules';
+import { getClock, setClockMode as switchClock } from '@/lib/clock';
+import { HOLIDAYS, addDays, dayLabel, isoWeek, mondayOf } from '@/lib/dates';
+import { checkChange, checkWorker, type WorkShift } from '@/lib/rules/rules';
+import { publishWeek as publish } from '@/lib/publish';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
-type Week = { userId: string; monday: string; branchId: string; week: Row | undefined };
+type Week = { userId: string; monday: string; branchId: string; week: Row | undefined; today: string };
 
 // Shared by all buttons: find the branch and week, do the work in one transaction, come back with a message.
 // `after` runs in its own transaction once the work is saved (e.g. the automatic next step, done by the system).
@@ -22,7 +24,7 @@ async function onWeek(form: FormData, work: (q: Query, w: Week) => Promise<strin
     msg = await asUser(s.userId, async (q) => {
       const [branch] = await q('select id from branches where letter = $1', [letter]);
       const [week] = await q('select id, published_at from schedule_weeks where branch_id = $1 and week_start = $2', [branch.id, monday]);
-      return work(q, { userId: s.userId, monday, branchId: branch.id, week });
+      return work(q, { userId: s.userId, monday, branchId: branch.id, week, today: (await getClock(q)).today });
     });
     if (after) msg += (await after()) ?? '';
   } catch (e) {
@@ -56,15 +58,7 @@ export async function generateWeek(form: FormData) {
 
 // Announces the week to the workers with a timestamp. Art. 115(2): at least 7 days before the week starts.
 export async function publishWeek(form: FormData) {
-  await onWeek(form, async (q, { userId, monday, week }) => {
-    if (!week) return 'Generate the week first.';
-    if (week.published_at) return 'Already published.';
-    const [{ now }] = await q('update schedule_weeks set published_at = app_now(), published_by = $1 where id = $2 returning published_at as now', [userId, week.id]);
-    const late = checkPublish(now, monday);
-    return late.length
-      ? `Week ${isoWeek(monday)} published, but ${late[0].message}.`
-      : `Week ${isoWeek(monday)} published at least 7 days before it starts (Art. 115(2)).`;
-  });
+  await onWeek(form, (q, { userId, monday, branchId }) => publish(q, userId, branchId, monday));
 }
 
 // The shifts the rules engine needs around a day: everyone involved, a week before and after (rolling windows).
@@ -76,10 +70,10 @@ async function shiftsAround(q: Query, workerIds: string[], day: string) {
 
 // Checks a change before saving it: the rules engine for every worker involved (R1–R11) and R12 for published weeks.
 // Returns the refusal message, or the R12 warnings to mention after saving.
-function judge(after: WorkShift[], workerIds: string[], day: string, reason: string, published: boolean) {
+function judge(today: string, after: WorkShift[], workerIds: string[], day: string, reason: string, published: boolean) {
   const around = { from: addDays(day, -6), to: addDays(day, 6) };
   const errors = workerIds.flatMap((w) => checkWorker(after.filter((s) => s.worker_id === w), around)).filter((v) => v.level === 'error');
-  const change = checkChange(DEMO_TODAY, day, reason, published);
+  const change = checkChange(today, day, reason, published);
   const refuse = [...errors, ...change.filter((v) => v.level === 'error')];
   return { refuse: refuse.length ? `Not moved — ${refuse.map((v) => `${v.rule}: ${v.message}`).join('; ')}` : null,
            warn: change.filter((v) => v.level === 'warning').map((v) => ` ⚠ R12: ${v.message}.`).join('') };
@@ -88,17 +82,17 @@ function judge(after: WorkShift[], workerIds: string[], day: string, reason: str
 // Move one shift to worker `to` — only if the rules engine says it is lawful. (`to` is bound to the button.)
 export async function moveShift(to: string, form: FormData) {
   const shiftId = String(form.get('shift')), reason = String(form.get('reason') ?? '').trim();
-  await onWeek(form, async (q, { week }) => {
+  await onWeek(form, async (q, { week, today }) => {
     const [shift] = await q("select id, worker_id, worker, day from v_shifts where id = $1 and kind = 'planned'", [shiftId]);
     const [target] = await q('select full_name, code from v_workers where id = $1', [to]);
     if (!shift || !target) return 'Shift or worker not found.';
-    if (shift.day < DEMO_TODAY) return 'Shifts in the past cannot be moved.';
+    if (shift.day < today) return 'Shifts in the past cannot be moved.';
     const around = await shiftsAround(q, [shift.worker_id, to], shift.day);
     if (around.some((s) => s.worker_id === to && (s.kind === 'sick' || s.kind === 'leave') && (s.day === shift.day || s.day === addDays(shift.day, -1)))) {
       return `${target.full_name} is sick or on leave around this day.`;
     }
     const after = around.map((s) => (s.id === shiftId ? { ...s, worker_id: to } : s));
-    const { refuse, warn } = judge(after, [to], shift.day, reason, !!week?.published_at);
+    const { refuse, warn } = judge(today, after, [to], shift.day, reason, !!week?.published_at);
     if (refuse) return refuse;
     await q('update shifts set worker_id = $1, note = $2 where id = $3', [to, `Moved from ${shift.worker}${reason ? ': ' + reason : ''}`, shiftId]);
     return `${dayLabel(shift.day)}: shift moved from ${shift.worker} to ${target.full_name}. All rules pass.${warn}`;
@@ -108,15 +102,15 @@ export async function moveShift(to: string, form: FormData) {
 // Swap: the receiver takes the shift and gives one of their own shifts back. Both workers must pass every rule.
 export async function swapShifts(to: string, giveId: string, form: FormData) {
   const shiftId = String(form.get('shift')), reason = String(form.get('reason') ?? '').trim();
-  await onWeek(form, async (q, { week }) => {
+  await onWeek(form, async (q, { week, today }) => {
     const [shift] = await q("select id, worker_id, worker, day from v_shifts where id = $1 and kind = 'planned'", [shiftId]);
     const [give] = await q("select id, worker_id, worker, day from v_shifts where id = $1 and kind = 'planned' and worker_id = $2", [giveId, to]);
     if (!shift || !give) return 'Shift not found.';
-    if (shift.day < DEMO_TODAY || give.day < DEMO_TODAY) return 'Shifts in the past cannot be moved.';
+    if (shift.day < today || give.day < today) return 'Shifts in the past cannot be moved.';
     const after = (await shiftsAround(q, [shift.worker_id, to], shift.day))
       .map((s) => (s.id === shift.id ? { ...s, worker_id: to } : s.id === give.id ? { ...s, worker_id: shift.worker_id } : s));
-    const first = judge(after, [to, shift.worker_id], shift.day, reason, !!week?.published_at);
-    const second = judge(after, [to, shift.worker_id], give.day, reason, !!week?.published_at);
+    const first = judge(today, after, [to, shift.worker_id], shift.day, reason, !!week?.published_at);
+    const second = judge(today, after, [to, shift.worker_id], give.day, reason, !!week?.published_at);
     if (first.refuse || second.refuse) return (first.refuse ?? second.refuse)!;
     const note = (from: string) => `Swapped with ${from}${reason ? ': ' + reason : ''}`;
     await q('update shifts set worker_id = $1, note = $2 where id = $3', [to, note(shift.worker), shift.id]);
@@ -156,16 +150,32 @@ export async function answerLending(offerId: string, approve: boolean, form: For
   }, async () => { if (!approve && coverId) await asUser(SYSTEM_USER, (q) => sendNextOffer(q, coverId, { userId: SYSTEM_USER, role: 'gm' })); });
 }
 
-// Demo clock: move time forward, then let the escalation job do whatever is now due.
+// Demo clock: move time forward, then let the escalation job do whatever is now due. (Demo mode only.)
 export async function moveClock(minutes: number, form: FormData) {
   await onWeek(form, async (q) => {
-    const [{ t }] = await q(`update settings set demo_now = demo_now + make_interval(mins => $1)
+    const [moved] = await q(`update settings set demo_now = demo_now + make_interval(mins => $1) where demo_now is not null
                              returning to_char(demo_now at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t`, [minutes]);
-    return `Clock is now ${t}.`;
+    return moved ? `Clock is now ${moved.t}.` : 'ShiftLex follows the real date and time; the clock cannot be moved.';
   }, async () => {
     const done = await asUser(SYSTEM_USER, (q) => runEscalation(q));
     return done.length ? ` Automatic: ${done.join(' · ')}`.replace(/\.?$/, '.') : ' Nothing automatic was due.';
   });
+}
+
+// Real date ↔ demo mode (the clock bar on the schedule). Afterwards the schedule opens on the week of "today".
+export async function setClockMode(real: boolean, form: FormData) {
+  const s = await requireRole('manager', 'gm');
+  const letter = branchLetterFor(s, String(form.get('branch')));
+  let msg: string;
+  try {
+    const c = await asUser(s.userId, (q) => switchClock(q, real));
+    msg = c.demo
+      ? `Demo mode: the clock is frozen at ${c.label} and moves only with the buttons. The demo stories are in week 44.`
+      : `ShiftLex now follows the real date: today is ${c.label}. Earlier weeks stay in the schedule as past weeks.`;
+  } catch (e) {
+    msg = `Not changed: ${(e as Error).message}`;
+  }
+  redirect(`/schedule?branch=${letter}&msg=${encodeURIComponent(msg)}`);
 }
 
 // ---------- changing single days by hand ----------
@@ -176,16 +186,16 @@ const branchBreaks = async (q: Query, branchId: string) => (await q('select brea
 export async function addShift(workerId: string, day: string, form: FormData) {
   const start = time(form.get('start')), end = time(form.get('end')), stationId = String(form.get('station') ?? '');
   const reason = String(form.get('reason') ?? '').trim();
-  await onWeek(form, async (q, { week, branchId }) => {
+  await onWeek(form, async (q, { week, branchId, today }) => {
     const [w] = await q('select full_name from v_workers where id = $1', [workerId]);
     if (!w || !stationId) return 'Worker or station not found.';
     if (!start || !end) return 'Give a start and an end time.';
-    if (day < DEMO_TODAY) return 'Days in the past cannot be changed.';
+    if (day < today) return 'Days in the past cannot be changed.';
     const breaks = breakMinutes(await branchBreaks(q, branchId), start, end);
     const rate = HOLIDAYS.has(day) ? 2 : 1;
     const around = await shiftsAround(q, [workerId], day);
     const added: WorkShift = { id: 'new', worker_id: workerId, day, start_time: start, end_time: end, kind: 'planned', rate, station_id: stationId, break_minutes: breaks };
-    const { refuse, warn } = judge([...around, added], [workerId], day, reason, !!week?.published_at);
+    const { refuse, warn } = judge(today, [...around, added], [workerId], day, reason, !!week?.published_at);
     if (refuse) return refuse.replace('Not moved', 'Not added');
     const note = `Added by hand${reason ? ': ' + reason : ''}`;
     // a shift removed earlier on the same station and day comes back instead of a second row
@@ -196,6 +206,9 @@ export async function addShift(workerId: string, day: string, form: FormData) {
       await q(`insert into shifts (station_id, worker_id, day, start_time, end_time, rate, break_minutes, note) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [stationId, workerId, day, start, end, rate, breaks, note]);
     }
+    // a week that is being built by hand becomes a draft (so it can be published)
+    await q(`insert into schedule_weeks (branch_id, week_start, generated_at) values ($1, $2, app_now())
+             on conflict (branch_id, week_start) do nothing`, [branchId, mondayOf(day)]);
     return `${dayLabel(day)}: shift ${start}–${end} added for ${w.full_name}. All rules pass.${warn}`;
   });
 }
@@ -204,12 +217,12 @@ export async function addShift(workerId: string, day: string, form: FormData) {
 export async function changeShift(action: 'times' | 'remove' | 'leave', form: FormData) {
   const shiftId = String(form.get('shift')), reason = String(form.get('reason') ?? '').trim();
   const start = time(form.get('start')), end = time(form.get('end'));
-  await onWeek(form, async (q, { week, branchId }) => {
+  await onWeek(form, async (q, { week, branchId, today }) => {
     const [shift] = await q("select id, worker_id, worker, day, start_time, end_time, kind from v_shifts where id = $1 and kind in ('planned', 'leave')", [shiftId]);
     if (!shift) return 'Shift not found.';
-    if (shift.day < DEMO_TODAY) return 'Shifts in the past cannot be changed.';
+    if (shift.day < today) return 'Shifts in the past cannot be changed.';
     if (shift.kind === 'leave' && action !== 'remove') return 'This day is a leave day. Take the leave away first, then add a shift.';
-    const change = checkChange(DEMO_TODAY, shift.day, reason, !!week?.published_at);
+    const change = checkChange(today, shift.day, reason, !!week?.published_at);
     if (change.some((v) => v.level === 'error')) return `Not changed — ${change.filter((v) => v.level === 'error').map((v) => `${v.rule}: ${v.message}`).join('; ')}`;
     const warn = change.filter((v) => v.level === 'warning').map((v) => ` ⚠ R12: ${v.message}.`).join('');
     const why = reason ? ': ' + reason : '';
@@ -226,7 +239,7 @@ export async function changeShift(action: 'times' | 'remove' | 'leave', form: Fo
     const breaks = breakMinutes(await branchBreaks(q, branchId), start, end);
     const after = (await shiftsAround(q, [shift.worker_id], shift.day))
       .map((s) => (s.id === shiftId ? { ...s, start_time: start, end_time: end, break_minutes: breaks } : s));
-    const { refuse } = judge(after, [shift.worker_id], shift.day, reason, !!week?.published_at);
+    const { refuse } = judge(today, after, [shift.worker_id], shift.day, reason, !!week?.published_at);
     if (refuse) return refuse.replace('Not moved', 'Not changed');
     await q('update shifts set start_time = $2, end_time = $3, break_minutes = $4, note = $5 where id = $1', [shiftId, start, end, breaks, `Times changed${why}`]);
     return `${dayLabel(shift.day)}: ${shift.worker} now works ${start}–${end}. All rules pass.${warn}`;

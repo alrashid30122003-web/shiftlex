@@ -26,8 +26,8 @@ export async function closeMonthAction(form: FormData) {
 export async function nextDay(form: FormData) {
   const s = await requireRole('manager', 'gm');
   const letter = branchLetterFor(s, String(form.get('branch')));
-  const [{ t }] = await asUser(s.userId, (q) => q(`update settings set demo_now = demo_now + interval '1 day'
+  const [moved] = await asUser(s.userId, (q) => q(`update settings set demo_now = demo_now + interval '1 day' where demo_now is not null
                                                    returning to_char(demo_now at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t`));
   await asUser(SYSTEM_USER, (q) => runEscalation(q));
-  back(letter, String(form.get('month')), `Clock is now ${t}.`);
+  back(letter, String(form.get('month')), moved ? `Clock is now ${moved.t}.` : 'ShiftLex follows the real date and time; the clock cannot be moved.');
 }

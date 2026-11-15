@@ -1,7 +1,7 @@
 // The weekly grid: one block per station, one row per worker, 7 day cells. Pure display; data comes in as props.
 // Cells with a broken rule are red; a worker's broken rules show as chips next to the name (hover for the article).
 // A rest day can be clicked to add a shift by hand; a shift to change, move or remove it.
-import { DEMO_TODAY, HOLIDAYS, dayLabel, hm } from '@/lib/dates';
+import { HOLIDAYS, dayLabel, hm } from '@/lib/dates';
 import { hours as worked, type Violation } from '@/lib/rules/rules';
 
 export type Shift = { id: string; day: string; start_time: string; end_time: string; kind: string; rate: number; note: string | null; station_id: string; station: string; station_code: string; zone: string; worker_id: string | null; worker: string | null; worker_code: string | null; break_minutes?: number };
@@ -21,8 +21,8 @@ const cellStyle: Record<string, string> = {
 const flags = (v: Violation, day: string) =>
   ['R2', 'R3', 'R5', 'R7'].includes(v.rule) ? day >= v.days[0] && day <= v.days[1] : v.days.includes(day);
 
-export function ScheduleGrid({ stations, workers, shifts, branch, days, violations = [], moveHref, coverHref, addHref, selected }: {
-  stations: Station[]; workers: Worker[]; shifts: Shift[]; branch: string; days: string[];
+export function ScheduleGrid({ stations, workers, shifts, branch, days, today, violations = [], moveHref, coverHref, addHref, selected }: {
+  stations: Station[]; workers: Worker[]; shifts: Shift[]; branch: string; days: string[]; today?: string;
   violations?: Violation[]; moveHref?: (s: Shift) => string | null; coverHref?: (s: Shift) => string;
   addHref?: (workerId: string, day: string) => string | null; selected?: string;
 }) {
@@ -39,7 +39,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, violatio
       <div className="grid min-w-[980px] grid-cols-[220px_repeat(7,minmax(0,1fr))] gap-1.5">
         <div />
         {days.map((d) => (
-          <div key={d} className={`rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${d === DEMO_TODAY ? 'bg-[#15201B] text-white' : HOLIDAYS.has(d) ? 'bg-[#E8EFFC] text-[#1F4489]' : 'bg-[#F3F5F4]'}`}>{dayLabel(d)}{d === DEMO_TODAY ? ' · today' : ''}</div>
+          <div key={d} className={`rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${d === today ? 'bg-[#15201B] text-white' : HOLIDAYS.has(d) ? 'bg-[#E8EFFC] text-[#1F4489]' : 'bg-[#F3F5F4]'}`}>{dayLabel(d)}{d === today ? ' · today' : ''}</div>
         ))}
         {stations.sort((a, b) => a.sort - b.sort).map((st) => {
           const rows = workers.filter((w) => w.station_id === st.id).sort((a, b) => (a.pattern_week ?? 9) - (b.pattern_week ?? 9) || a.full_name.localeCompare(b.full_name));

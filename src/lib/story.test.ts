@@ -11,6 +11,8 @@ const { asUser } = await import('./db');
 const { SYSTEM_USER, rankCandidates, runEscalation, sendNextOffer, sendOffer, approveOffer } = await import('./cover');
 const { closeMonth } = await import('./month');
 const { generateWeek, patternReport } = await import('./rotation');
+const { DEMO_START, getClock, setClockMode } = await import('./clock');
+const { publishWeek } = await import('./publish');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
 
@@ -25,8 +27,16 @@ const asSystem = (q: Q) => q("select set_config('app.user_id', $1, true)", [SYST
 const shiftOf = async (q: Q, code: string, day: string) => (await q('select id from v_shifts where worker_code = $1 and day = $2', [code, day]))[0].id;
 const inbox = async (q: Q) => (await q("select title from notifications where channel = 'inbox' and (to_user = app_user() or to_worker = my_worker())")).map((n) => n.title);
 const clock = (q: Q, minutes: number) => q('update settings set demo_now = demo_now + make_interval(mins => $1)', [minutes]);
+// The stories happen on Wed 28 Oct 2026, whatever the local database is set to (real date or demo mode):
+// the clock is put there first, inside the same transaction that is undone at the end.
 async function story(work: (q: Q) => Promise<void>) {
-  await expect(asUser(null, async (q) => { await work(q); throw new Error('undo'); })).rejects.toThrow('undo');
+  await expect(asUser(null, async (q) => {
+    await as(q, 'lina@demo.shiftlex.lt');
+    await q('update settings set demo_now = $1::timestamptz, demo_saved = null', [DEMO_START]);
+    await q("select set_config('app.user_id', '', true)");
+    await work(q);
+    throw new Error('undo');
+  })).rejects.toThrow('undo');
 }
 
 describe('Jonas → Eglė (branch B, grill, Thu 29 Oct)', () => {
@@ -220,3 +230,47 @@ describe('Work patterns in the database', () => {
   });
 });
 
+describe('Clock: the real date or demo mode', () => {
+  const vilniusToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vilnius' }).format(new Date());   // 'YYYY-MM-DD'
+
+  it('a manager switches to the real date and back; the demo clock is remembered', async () => {
+    await story(async (q) => {
+      await as(q, 'jovita@demo.shiftlex.lt');
+      expect(await getClock(q)).toEqual({ today: '2026-10-28', demo: true, label: 'Wed 28 Oct 08:00' });
+      await clock(q, 90);                                                    // the demo clock moves to 09:30
+      const real = await setClockMode(q, true);
+      expect(real.demo).toBe(false);
+      expect(real.today).toBe(vilniusToday());                               // the database now follows the real date
+      expect((await q('select app_today()::text as d'))[0].d).toBe(real.today);
+      expect((await setClockMode(q, true)).demo).toBe(false);                // pressing twice changes nothing
+      expect(await setClockMode(q, false)).toEqual({ today: '2026-10-28', demo: true, label: 'Wed 28 Oct 09:30' });
+    });
+  });
+
+  it('a worker cannot switch the clock, and on the real date a past shift cannot be reported sick', async () => {
+    await story(async (q) => {
+      await as(q, 'egle@demo.shiftlex.lt');
+      expect((await setClockMode(q, true)).demo).toBe(true);                 // row-level security: nothing changed
+      await as(q, 'asta@demo.shiftlex.lt');
+      await setClockMode(q, true);
+      await as(q, 'b-001@demo.shiftlex.lt');                                 // Jonas: his 29 Oct shift is now in the past
+      await expect(q('select report_sick($1)', [await shiftOf(q, 'B-001', '2026-10-29')])).rejects.toThrow(/in the past/);
+    });
+  });
+});
+
+describe('Publishing a week built by hand', () => {
+  it('a week with shifts that was never generated can be published; an empty week cannot', async () => {
+    await story(async (q) => {
+      const jovita = await as(q, 'jovita@demo.shiftlex.lt');
+      const [a] = await q("select id from branches where letter = 'A'");
+      const monday = '2027-06-07';
+      expect(await publishWeek(q, jovita, a.id, monday)).toMatch(/no shifts yet/);
+      const [w] = await q("select id, station_id from v_workers where code = 'A-001'");
+      await q("insert into shifts (station_id, worker_id, day, start_time, end_time, rate) values ($1, $2, $3, '10:00', '18:00', 1)", [w.station_id, w.id, monday]);
+      expect(await publishWeek(q, jovita, a.id, monday)).toMatch(/published at least 7 days before it starts/);
+      expect(await q('select published_by from schedule_weeks where branch_id = $1 and week_start = $2', [a.id, monday])).toEqual([{ published_by: jovita }]);
+      expect(await publishWeek(q, jovita, a.id, monday)).toBe('Already published.');
+    });
+  });
+});

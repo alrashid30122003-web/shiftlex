@@ -1,7 +1,6 @@
 // Small date helpers (no library needed). Dates are plain 'YYYY-MM-DD' strings, calculated in UTC so time zones never shift a day.
 
-// The demo story's "today": Wed 28 Oct 2026, week 44.
-export const DEMO_TODAY = '2026-10-28';
+// "Today" is not here: it comes from the database clock (src/lib/clock.ts), which is the real date or the demo clock.
 
 // Lithuanian public holidays (Labour Code Art. 123(1)); work on them is paid ≥ 2× (Art. 144(2)).
 // VERIFY: Easter, Mother's Day (1st Sunday of May) and Father's Day (1st Sunday of June) move every year.
@@ -47,6 +46,3 @@ export function weekRange(monday: string) {
   const a = toDate(monday), b = toDate(addDays(monday, 6));
   return `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]} – ${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]} ${b.getUTCFullYear()}`;
 }
-
-export const WEEK44 = weekDays('2026-10-26');
-export const DAY_LABELS = WEEK44.map(dayLabel);

@@ -3,7 +3,8 @@ export const dynamic = 'force-dynamic';
 import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
-import { WEEK44, dayLabel } from '@/lib/dates';
+import { getClock } from '@/lib/clock';
+import { dayLabel, isoWeek, mondayOf, weekDays } from '@/lib/dates';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 const daysLeft = (d: string, today: string) => Math.round((Date.parse(d) - Date.parse(today)) / 86400000);
@@ -11,11 +12,10 @@ const daysLeft = (d: string, today: string) => Math.round((Date.parse(d) - Date.
 // General manager only: all three branches side by side, what needs attention, and what happened lately.
 export default async function Branches() {
   const s = await requireRole('gm');
-  const data = await asUser(s.userId, async (q) => ({
-    today: (await q('select app_today()::text as d'))[0].d as string,
-    clock: (await q("select to_char(app_now() at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t"))[0].t as string,
+  const data = await asUser(s.userId, async (q) => { const clock = await getClock(q); const week = weekDays(mondayOf(clock.today)); return {
+    today: clock.today, clock, week,
     branches: await q('select b.id, b.letter, b.name, c.name as company from branches b join companies c on c.id = b.company_id order by b.letter'),
-    shifts: await q('select branch, kind, worker_id, day from v_shifts where day between $1 and $2', [WEEK44[0], WEEK44[6]]),
+    shifts: await q('select branch, kind, worker_id, day from v_shifts where day between $1 and $2', [week[0], week[6]]),
     workers: await q("select branch, code, full_name, citizenship, permit_expires from v_workers where status = 'active'"),
     covers: await q(`select c.id, c.opened_at, c.gm_at, b.letter, b.letter || '-' || st.code as zone, sh.day, sh.id as open_shift_id,
                        (select o.status from offers o where o.cover_id = c.id order by o.created_at desc limit 1) as last_offer
@@ -27,8 +27,8 @@ export default async function Branches() {
                         where d.done_at is null order by d.due`),
     activity: await q(`select e.id, e.at, e.what, e.actor, e.automatic, b.letter from cover_events e join covers c on c.id = e.cover_id
                        join branches b on b.id = c.branch_id order by e.id desc limit 10`),
-  }));
-  const { today, clock, branches, shifts, workers, covers, approvals, deadlines, activity } = data;
+  }; });
+  const { today, clock, week, branches, shifts, workers, covers, approvals, deadlines, activity } = data;
   const permits = workers.filter((w) => w.citizenship === 'NONEU' && w.permit_expires && daysLeft(w.permit_expires, today) < 122)
     .sort((a, b) => a.permit_expires.localeCompare(b.permit_expires));
   const attention = covers.length + approvals.length + deadlines.length + permits.length;
@@ -37,7 +37,7 @@ export default async function Branches() {
     <>
       <Header session={s} current="/branches" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
-        <div className="text-[13px] font-medium text-[#4B5A53]">Restaurant group · week 44 · each branch is its own company · demo clock {clock}</div>
+        <div className="text-[13px] font-medium text-[#4B5A53]">Restaurant group · week {isoWeek(week[0])} · each branch is its own company · {clock.demo ? 'demo clock' : 'today'} {clock.label}</div>
         <h1 className="mb-5 text-[28px] font-bold leading-tight tracking-tight">All branches</h1>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -52,7 +52,7 @@ export default async function Branches() {
             return (
               <a key={b.id} href={`/schedule?branch=${b.letter}`} className={`rounded-xl bg-white p-4 hover:shadow-sm ${open ? 'border-[1.5px] border-[#C2412C]' : 'border border-[#DCE3DF]'}`}>
                 <div className="flex items-start justify-between"><div><div className="text-base font-bold">{b.name}</div><div className="text-xs text-[#4B5A53]">{b.company} · {staff} staff</div></div>
-                  <span className={`rounded-full px-2 py-px text-[11px] font-bold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} open` : 'Covered'}</span></div>
+                  <span className={`rounded-full px-2 py-px text-[11px] font-bold ${open ? 'bg-[#FDECE8] text-[#8F2414]' : sh.length === 0 ? 'bg-[#EEF1EF] text-[#4B5A53]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{open ? `${open} open` : sh.length === 0 ? 'Not planned yet' : 'Covered'}</span></div>
                 <div className="mt-3 grid grid-cols-4 gap-2 text-xs text-[#4B5A53]">
                   <div>Shifts<div className="font-mono text-lg font-semibold text-[#15201B]">{sh.filter((x) => x.worker_id && x.kind !== 'sick').length}</div></div>
                   <div>Open<div className="font-mono text-lg font-semibold text-[#15201B]">{open}</div></div>
