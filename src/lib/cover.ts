@@ -3,7 +3,7 @@
 //   1 the same-station partner on a rest day · 2 someone trained for the station on a rest day
 //   3 the same station in another branch (lending between companies: the other manager must approve; a GM's offer counts as approved)
 // After a decline or an expired offer, the next candidate IN THE BRANCH is asked automatically. Lending is never automatic.
-import type { Query } from './db';
+import type { Query, Row } from './db';
 import { addDays, dayLabel } from './dates';
 import { checkWorker, hours, type Violation, type WorkShift } from './rules/rules';
 import { explain } from './rules/messages';
@@ -15,12 +15,13 @@ export type Actor = { userId: string; role: 'manager' | 'gm' };
 export type Candidate = {
   id: string; code: string; full_name: string; branch: string; branch_id: string;
   tier: 1 | 2 | 3; tierLabel: string; hours: number; away: boolean; problems: Violation[]; asked: string | null;
+  reserve: boolean;   // not on a station of their own
 };
 
 type Person = { id: string; code: string; full_name: string; branch: string; branch_id: string; station_id: string | null; station_code: string | null; trained: string[] };
 
 export async function loadCover(q: Query, coverId: string) {
-  const [cover] = await q(
+  const [cover] = await q<CoverTarget & Row>(
     `select c.*, sh.station_id, sh.day, sh.start_time, sh.end_time, sh.rate, sh.break_minutes, sh.worker_id as taken_by, st.code as station_code,
             st.name as station, b.letter as branch, b.letter || '-' || st.code as zone, sick.worker_id as sick_worker
      from covers c join shifts sh on sh.id = c.open_shift_id join stations st on st.id = sh.station_id
@@ -28,12 +29,26 @@ export async function loadCover(q: Query, coverId: string) {
   return cover;
 }
 
+// The hours somebody is needed for: an open shift that has a cover row, or — before the manager has said yes to a
+// leave-early request — just the remaining hours of that shift (no open shift yet, so nobody from another branch).
+export type CoverTarget = {
+  branch_id: string; station_id: string; station_code: string; station: string; day: string; start_time: string; end_time: string;
+  rate: number | string; break_minutes?: number; sick_worker: string | null; open_shift_id: string | null; pay_rate?: number | string | null;
+};
+// A takeover planned at least 7 days ahead is ordinary planned work at 1× (Art. 115(2)); everything else is extra work
+// on a rest day, paid at least 2× (Art. 144(1)).
+export const plannedInTime = (c: Pick<CoverTarget, 'pay_rate'>) => c.pay_rate != null && Number(c.pay_rate) < 2;
+export const payFor = (c: Pick<CoverTarget, 'pay_rate' | 'rate'>) => (plannedInTime(c) ? Math.max(Number(c.rate), Number(c.pay_rate)) : Math.max(Number(c.rate), 2));
+
 // Everyone who could take the shift, best first, with the result of the Labour Code check.
 export async function rankCandidates(q: Query, coverId: string): Promise<Candidate[]> {
-  const c = await loadCover(q, coverId);
+  return rankFor(q, await loadCover(q, coverId), await q('select worker_id, status from offers where cover_id = $1', [coverId]));
+}
+
+export async function rankFor(q: Query, c: CoverTarget, asked: { worker_id: string; status: string }[] = []): Promise<Candidate[]> {
   const own = await q<Person>(`select id, code, full_name, branch, branch_id, station_id, station_code, trained from v_workers
                        where branch_id = $1 and status = 'active'`, [c.branch_id]);
-  const others = await q<Person>('select * from other_branch_candidates($1)', [c.open_shift_id]);
+  const others = c.open_shift_id ? await q<Person>('select * from other_branch_candidates($1)', [c.open_shift_id]) : [];
   const people = [
     ...own.filter((w) => w.station_id === c.station_id).map((w) => ({ ...w, tier: 1 as const, tierLabel: 'pair partner, rest day' })),
     ...own.filter((w) => w.station_id !== c.station_id && w.trained.includes(c.station_code)).map((w) => ({ ...w, tier: 2 as const, tierLabel: `trained for ${c.station.toLowerCase()}` })),
@@ -42,15 +57,16 @@ export async function rankCandidates(q: Query, coverId: string): Promise<Candida
   if (people.length === 0) return [];
 
   const shifts = await q<WorkShift>('select * from candidate_shifts($1::uuid[], $2, $3)', [people.map((p) => p.id), addDays(c.day, -7), addDays(c.day, 7)]);
-  const asked = await q('select worker_id, status from offers where cover_id = $1', [coverId]);
   return people.map((p) => {
     const theirs = shifts.filter((s) => s.worker_id === p.id);
     const away = theirs.some((s) => (s.kind === 'sick' || s.kind === 'leave') && (s.day === c.day || s.day === addDays(c.day, -1)));
+    // the hours as they would stand in this person's week: R1–R8 are checked on every 7-day window around the day
+    // (Art. 114, 115, 122), R10 that extra work on a rest day is paid double (Art. 144)
     const cover: WorkShift = { id: 'cover', worker_id: p.id, day: c.day, start_time: c.start_time, end_time: c.end_time,
-      kind: p.tier === 3 ? 'lent' : 'cover', rate: Math.max(Number(c.rate), 2), station_id: c.station_id, break_minutes: c.break_minutes };
+      kind: p.tier === 3 ? 'lent' : plannedInTime(c) ? 'planned' : 'cover', rate: payFor(c), station_id: c.station_id, break_minutes: c.break_minutes };
     const problems = checkWorker([...theirs, cover], { from: c.day, to: c.day }).filter((v) => v.level === 'error');
     const week = theirs.filter((s) => s.day > addDays(c.day, -7) && s.day < addDays(c.day, 7) && s.kind !== 'sick');
-    return { id: p.id, code: p.code, full_name: p.full_name, branch: p.branch, branch_id: p.branch_id, tier: p.tier, tierLabel: p.tierLabel,
+    return { id: p.id, code: p.code, full_name: p.full_name, branch: p.branch, branch_id: p.branch_id, tier: p.tier, tierLabel: p.tierLabel, reserve: !p.station_id,
       hours: week.reduce((h, s) => h + hours(s), 0), away, problems, asked: asked.find((a) => a.worker_id === p.id)?.status ?? null };
   }).sort((a, b) => a.tier - b.tier || Number(a.away) - Number(b.away) || a.problems.length - b.problems.length || a.hours - b.hours || a.code.localeCompare(b.code));
 }
@@ -68,14 +84,16 @@ export async function sendOffer(q: Query, coverId: string, workerId: string, act
   if (!canAsk(cand)) return `${cand.full_name} cannot be offered: ${cand.away ? 'sick or on leave' : cand.asked ? 'already asked' : `it would break the law (${cand.problems.map((v) => explain(v).title.toLowerCase()).join(', ')})`}.`;
 
   const approved = cand.tier < 3 || (actor.role === 'gm' && actor.userId !== SYSTEM_USER);
-  const rate = Math.max(Number(c.rate), 2);
+  const rate = payFor(c);
+  // someone's remaining hours (leave early / come late): the offer names the person they take over from
+  const [leave] = await q('select worker_name from leave_requests where takeover_shift_id = $1', [c.open_shift_id]);
   const [offer] = await q(
-    `insert into offers (cover_id, worker_id, tier, status, day, start_time, end_time, zone, rate, created_by, created_at, approved_by, sent_at, expires_at)
+    `insert into offers (cover_id, worker_id, tier, status, day, start_time, end_time, zone, rate, created_by, created_at, approved_by, sent_at, expires_at, takeover_of)
      select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, app_now(), $11,
-            case when $12 then app_now() end, case when $12 then app_now() + offer_expiry end from settings
+            case when $12 then app_now() end, case when $12 then app_now() + offer_expiry end, $13 from settings
      returning id, expires_at`,
     [coverId, workerId, cand.tier, approved ? 'pending' : 'awaiting_approval', c.day, c.start_time, c.end_time, c.zone, rate,
-     actor.userId, cand.tier === 3 && approved ? actor.userId : null, approved]);
+     actor.userId, cand.tier === 3 && approved ? actor.userId : null, approved, leave?.worker_name ?? null]);
   if (approved) {
     await notifyOffer(q, offer.id);
     await q('select log_cover($1, $2, $3)', [coverId, `Offer sent to ${cand.full_name} (${cand.code}) · ${cand.tierLabel}. Reply within 2 h.`, automatic]);
@@ -93,7 +111,13 @@ export async function sendOffer(q: Query, coverId: string, workerId: string, act
 async function notifyOffer(q: Query, offerId: string) {
   const [o] = await q(`select o.*, (o.day <= app_today() + 1) as urgent, to_char(o.expires_at at time zone 'Europe/Vilnius', 'HH24:MI') as reply_by
                        from offers o where o.id = $1`, [offerId]);
-  await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Shift offer: ${o.zone} ${dayLabel(o.day)} ${o.start_time.slice(0, 5)}–${o.end_time.slice(0, 5)}`,
+  const span = `${o.start_time.slice(0, 5)}–${o.end_time.slice(0, 5)}`;
+  if (o.takeover_of) {   // the remaining hours of someone who leaves early or comes late
+    await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Can you do ${dayLabel(o.day)} ${span} for ${o.takeover_of}?`,
+      `${Number(o.rate) >= 2 ? 'Double pay (2×)' : 'Normal pay'}. Answer on My week by ${o.reply_by}. No reason needed.`, '/me', o.urgent]);
+    return;
+  }
+  await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Shift offer: ${o.zone} ${dayLabel(o.day)} ${span}`,
     `Paid ${o.rate}× (your rest day). Reply by ${o.reply_by}. Declining is free and never counted against you.`, '/me', o.urgent]);
 }
 

@@ -5,7 +5,7 @@ import type { Query } from './db';
 import { addDays } from './dates';
 import { XLSX_MIME, lendingActPdf, npSd2Pdf, payrollXlsx, timesheetPdf, type DocMeta, type LendingLine, type SickLine } from './documents';
 import { hours } from './rules/rules';
-import { monthEnd, monthStart, sickDays, timesheet, totals, type TsShift, type TsWorker } from './timesheet';
+import { monthEnd, monthStart, sickDays, timesheet, totals, type TsLeave, type TsShift, type TsWorker } from './timesheet';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;   // 'October 2026'
@@ -20,7 +20,10 @@ export async function loadMonth(q: Query, letter: string, month: string) {
   const shifts = await q<TsShift & { zone: string; worker: string; worker_code: string }>(
     `select id, worker_id, day, start_time, end_time, kind, rate, station_id, branch, zone, worker, worker_code, break_minutes from v_shifts
      where worker_id in (select id from workers where branch_id = $1) and day between $2 and $3`, [branch.id, addDays(from, -14), to]);
-  const rows = timesheet(workers, shifts, month, letter);
+  // approved "leave early / come late": the missing hours and what each worker chose for them
+  const leaves = await q<TsLeave>(`select worker_id, day::text as day, missing, missing_hours::float as hours, makeup_shift_id is not null as "madeUp" from leave_requests
+                                  where branch_id = $1 and status = 'approved' and day between $2 and $3`, [branch.id, from, to]);
+  const rows = timesheet(workers, shifts, month, letter, leaves);
 
   // sick days with the Sodra deadline (same rule as the deadline created by the sick report: 5 working days)
   const sickOnly = sickDays(workers, shifts, month);

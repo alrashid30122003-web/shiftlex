@@ -53,3 +53,19 @@ export async function answerOffer(offerId: string, accept: boolean) {
   }
   back(msg);
 }
+
+// "Leave early or come late": the request is made inside the database, which checks that the shift really is this
+// worker's (request_leave). The answer comes back on this page.
+export async function sendLeaveRequest(form: FormData) {
+  const s = await requireRole('worker');
+  let msg: string;
+  try {
+    const [{ manager }] = await asUser(s.userId, (q) => q('select request_leave($1, $2, $3::time, $4) as manager',
+      [String(form.get('shift')), String(form.get('mode')), String(form.get('time')), String(form.get('missing'))]));
+    msg = `Sent to ${manager}. You’ll get an answer here.`;
+  } catch (e) {
+    msg = `Not sent. ${(e as Error).message}.`;
+  }
+  back(msg);
+}
+

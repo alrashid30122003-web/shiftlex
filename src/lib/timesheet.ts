@@ -18,7 +18,13 @@ export type TimesheetRow = {
   total: number;         // all worked hours
   avgWeek: number;       // average worked hours a week over the month
   overAverage: boolean;  // R4: average over the accounting period above 48 h (Art. 114(1), 119(3))
+  // hours not worked after leaving early or coming late (never part of `total`), by what the worker chose:
+  unpaid: number;        // not paid
+  holiday: number;       // taken from the holiday days
+  owed: number;          // to be worked another day this month, not planned yet (planned ones are ordinary hours of that day)
 };
+// an approved "leave early / come late": the worked hours that are missing and what the worker chose for them
+export type TsLeave = { worker_id: string; day: string; missing: 'unpaid' | 'holiday' | 'makeup'; hours: number; madeUp: boolean };
 export type SickDay = { worker: TsWorker; day: string; payer: 'employer' | 'sodra' };
 
 export const monthStart = (month: string) => `${month}-01`;
@@ -47,13 +53,13 @@ export function sickDays(workers: TsWorker[], shifts: TsShift[], month: string):
 }
 
 // One line per worker. `home` = letter of the branch that employs these workers.
-export function timesheet(workers: TsWorker[], shifts: TsShift[], month: string, home: string): TimesheetRow[] {
+export function timesheet(workers: TsWorker[], shifts: TsShift[], month: string, home: string, leaves: TsLeave[] = []): TimesheetRow[] {
   const from = monthStart(month), to = monthEnd(month);
   const weeks = ((Date.parse(to) - Date.parse(from)) / 86400000 + 1) / 7;
   const sick = sickDays(workers, shifts, month);
   return workers.map((worker) => {
     const mine = shifts.filter((s) => s.worker_id === worker.id);
-    const row: TimesheetRow = { worker, normal: 0, double: 0, night: 0, lent: 0, lentTo: [], sickEmployer: 0, sickSodra: 0, leave: 0, total: 0, avgWeek: 0, overAverage: false };
+    const row: TimesheetRow = { worker, normal: 0, double: 0, night: 0, lent: 0, lentTo: [], sickEmployer: 0, sickSodra: 0, leave: 0, total: 0, avgWeek: 0, overAverage: false, unpaid: 0, holiday: 0, owed: 0 };
     row.sickEmployer = sick.filter((d) => d.worker.id === worker.id && d.payer === 'employer').length;
     row.sickSodra = sick.filter((d) => d.worker.id === worker.id && d.payer === 'sodra').length;
     for (const s of mine) {
@@ -65,18 +71,24 @@ export function timesheet(workers: TsWorker[], shifts: TsShift[], month: string,
       else if (s.rate >= 2) row.double += h;
       else row.normal += h;
     }
+    for (const l of leaves.filter((x) => x.worker_id === worker.id && x.day >= from && x.day <= to)) {
+      if (l.missing === 'unpaid') row.unpaid += l.hours;
+      else if (l.missing === 'holiday') row.holiday += l.hours;
+      else if (!l.madeUp) row.owed += l.hours;
+    }
     row.total = row.normal + row.double + row.lent;   // night hours are part of these, listed apart for the extra pay
     row.avgWeek = Math.round((row.total / weeks) * 10) / 10;
     row.overAverage = checkAverage(mine, from, to).length > 0;
     return row;
   })
     // someone who left stays on the timesheet only for months in which they still have something
-    .filter((r) => r.worker.status !== 'archived' || r.total + r.sickEmployer + r.sickSodra + r.leave > 0);
+    .filter((r) => r.worker.status !== 'archived' || r.total + r.sickEmployer + r.sickSodra + r.leave + r.unpaid + r.holiday + r.owed > 0);
 }
 
 // The bottom line of the timesheet.
 export function totals(rows: TimesheetRow[]) {
-  const sum = (k: 'normal' | 'double' | 'night' | 'lent' | 'sickEmployer' | 'sickSodra' | 'leave' | 'total') => rows.reduce((n, r) => n + r[k], 0);
-  return { normal: sum('normal'), double: sum('double'), night: sum('night'), lent: sum('lent'), sickEmployer: sum('sickEmployer'), sickSodra: sum('sickSodra'), leave: sum('leave'), total: sum('total') };
+  const sum = (k: 'normal' | 'double' | 'night' | 'lent' | 'sickEmployer' | 'sickSodra' | 'leave' | 'total' | 'unpaid' | 'holiday' | 'owed') => rows.reduce((n, r) => n + r[k], 0);
+  return { normal: sum('normal'), double: sum('double'), night: sum('night'), lent: sum('lent'), sickEmployer: sum('sickEmployer'), sickSodra: sum('sickSodra'), leave: sum('leave'), total: sum('total'),
+    unpaid: sum('unpaid'), holiday: sum('holiday'), owed: sum('owed') };
 }
 export type Totals = ReturnType<typeof totals>;

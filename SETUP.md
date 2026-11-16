@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (83): work patterns, rules engine, the plain-language rule texts and glossary, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo and busy days. They pass in both clock modes. All should be green |
+| `npm test` | Runs all automatic tests (97): work patterns, rules engine, the plain-language rule texts and glossary, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -143,6 +143,25 @@ people than usual. There is no "usual busy weekday": a day that is not marked ne
 | Open the form for another weekend → **Copy from last busy day (…)** | The numbers and the note are filled in from the last busy day; the dates you typed stay |
 | Open a saved busy day → **Back to normal days** | "…: back to the normal number of people." (the rows are kept in the database, nobody deletes) |
 | Any **Monday** (demo mode: move the clock to a Monday) → a branch manager's **Inbox** | "Busy weekend coming? Set it now, so you can send the schedule to workers 7 days ahead" — the link opens next week's schedule on the busy-day form for Friday to Sunday. Sent once per Monday to each branch manager, not to the general manager |
+
+## Check: leave early / come late (a split shift)
+
+A worker asks to work only part of a shift; the manager says yes or no; someone else takes over the remaining hours.
+Do this in **demo mode** (Schedule → *Switch to demo mode*: pretend today is Wed 28 Oct), where Eglė works Friday 30 Oct, 10:00–22:00.
+
+| Click | You should see |
+|---|---|
+| **Eglė S.** → **Requests** → **Leave early or come late** → Friday 30, "I need to leave at" 17:00, "Don’t pay me for them" | The summary "You’ll work 10:00–17:00 on Friday, 7 hours instead of 12. The last 5 hours need someone else — your manager will arrange it. You don’t need to find anyone." |
+| **Send request** | "Sent to Asta. You’ll get an answer here." Friday shows "You asked to leave at 17:00 · waiting for an answer" |
+| **Asta R.** → **Schedule** → the **Requests** panel | "Eglė wants to leave at 17:00 on Fri 30 Oct. They chose: don’t pay the missing 5 hours. Jonas can take 17:00–22:00 (their rest day, so double pay)." with **Approve — Jonas takes over**, **Approve — nobody takes over** (grey: the grill would be empty), **Say no**, and under it in grey "Why Jonas? Works at the grill too, free that evening, and within the law’s hours." |
+| **Approve — Jonas takes over** | "Done. Eglė leaves at 17:00, Jonas takes over. Both have been told." On the grid the grill gets a **Shared shift** row: Friday's cell is split "Eglė 10–17 | 17–22 nobody yet" |
+| **Jonas P.** → the offer card | "Can you do Friday 17:00–22:00 at the grill? 5 hours. It’s your rest day, so double pay." **Accept / Decline**, "No reason needed." |
+| **Accept** | Jonas's Friday: "17:00–22:00 · 5 h · double pay · you take over from Eglė". Eglė's Friday: "10:00–17:00 · 7 h · you leave early, Jonas takes over at 17:00" |
+| **Asta R.** → **Schedule** | The Friday grill cell: left "Eglė 10–17", right "Jonas 17–22 · 2×"; Eglė's row "10–17 · leaves early", Jonas's row "17–22 · takes over" |
+| **Month end** → October | Eglė: Missing hours "5 unpaid"; Jonas: 5 double-pay hours. Nobody had to do anything |
+| The same with "I’ll work them another day this month" | Both get the Inbox message "… still owes 5 hours this month — pick a day."; the manager's opens a small form that adds the extra shift |
+
+Afterwards **Switch to real time**. (In the demo data the first suggestion is Jonas, the other grill worker; Lukas works his own station that Friday.)
 
 ## Check: step 3 (Labour Code rules engine)
 
@@ -284,12 +303,22 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - The reminder is sent by whatever runs the automatic job: the server's timer on the real date, `/api/cron` on serverless hosting, the clock buttons in demo mode.
 - Busy days do not create shifts by themselves: they raise the number a station needs, so the schedule's "Too few people planned" box shows the gap and the manager adds the extra shifts, each checked against the law.
 
+**Leave early / come late (16 Nov 2026)**
+- Migration `20261116190000_leave_early`: table `leave_requests` (who, which shift, leave at / start at, what happens to the missing hours, the answer, who took over); `request_leave()` — the worker's request runs inside the database and checks the shift is theirs; `covers.pay_rate` and `offers.takeover_of`; `answer_offer()` now also pays a takeover what the manager's yes set and remembers who took over.
+- `src/lib/leave.ts`: `splitOf` (the part kept and the part that remains, hours after unpaid breaks), `uncovered` (the hours of a station's day nobody covers — two rows 10–17 and 17–22 leave nothing, 10–17 alone leaves "17–22 nobody yet"), `takeoverRate`, `waitingCards` (each request with a suggestion for the remaining hours, own branch only, each person checked against the working-time limits), `approveLeave` / `refuseLeave` / `addMakeup`.
+- After a yes there are two shift rows on that station and day with times that do not overlap: the shortened shift, and the remaining hours, which go to the suggested person as an ordinary offer (the same offer, timeline and "next person" steps as a sick cover).
+- Pay of the remaining hours (in code comments only): a rest day at short notice after the week was sent = 2× (Art. 144(1)); planned at least 7 days ahead, or in a week not sent yet = 1× (Art. 115(2)) — VERIFY the second half. A 1× takeover is saved as a planned shift, never as a cover.
+- Screens: the worker's Requests card and form (`components/LeaveForm.tsx`, live summary), the manager's card (`components/LeaveCard.tsx`) with the grey "Why …?" line (sentence in `rules/messages.ts`), the "Shared shift" row in the grid, the "Missing hours" column at Month end, three more columns in the payroll Excel.
+- No screen shows a rule number or a legal word; the pronoun is "they" because the system does not know anyone's gender.
+- Not done: the PDF timesheet has no column for the missing hours (the Excel has); "holiday days" are only shown as hours taken from holiday — the system keeps no holiday balance; a shift that ends after midnight cannot be split this way.
+
 **Tests (`npm test`)**
 - `lib/rules/messages.test.ts` (5): every rule has its three texts and no rule number in the title; the engine's numbers arrive in the sentence; the glossary rewrites the system's own messages; every help text is 2–3 sentences.
+- `lib/leave.test.ts` (9): (a) 10–17 + 17–22 = nothing uncovered; (b) 10–17 alone = "17–22 nobody yet"; (c) a rest day after the week was sent = 2×, planned 7 days ahead = 1×; the split, the summary sentence and the three choices.
 - `lib/busy.test.ts` (4): a busy day needs the manager's number and every other day the normal one; a quiet weekend needs 1 per station; ranges of days; how busy days are shown.
 - `lib/rotation.test.ts` (15): long week in even or odd weeks (and the swap in January 2027); the 4/3 rotation as two patterns, long / short weeks (R2 without breaks, legal with them), the kitchen example (Fri 09–23 has a 2 h break; a window across two weeks breaks R2), closed on holidays, reserves.
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
-- `lib/timesheet.test.ts` (11): unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
+- `lib/timesheet.test.ts` (13): (d) the three choices for the missing hours give the right month-end lines; unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
 - `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
-- `lib/story.test.ts` (15): busy days in the database (Friday to Sunday with one set of numbers, copy from the last busy day, back to normal keeps the rows, another branch's manager is refused; the Monday reminder goes once to each branch manager with a link to next week); archiving with a last working day (later shifts removed, earlier kept, 2-SD deadline, Undo puts all back; another branch's manager and a worker cannot; phone numbers `+3706000NNNN`); the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
+- `lib/story.test.ts` (18): leave early end to end (Eglė asks → Asta's card → yes → Jonas's offer at double pay → accepted → two rows, nothing uncovered → month end right; "work them another day" with the reminder and the extra shift; a no with a comment; "nobody takes over" only when the station is still staffed); busy days in the database (Friday to Sunday with one set of numbers, copy from the last busy day, back to normal keeps the rows, another branch's manager is refused; the Monday reminder goes once to each branch manager with a link to next week); archiving with a last working day (later shifts removed, earlier kept, 2-SD deadline, Undo puts all back; another branch's manager and a worker cannot; phone numbers `+3706000NNNN`); the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
 - `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

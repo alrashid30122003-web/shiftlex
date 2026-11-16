@@ -39,6 +39,8 @@ export function dayLabel(iso: string) {
   const d = toDate(iso);
   return `${WD[isoDow(iso) - 1]} ${d.getUTCDate()}${d.getUTCDate() === 1 ? ' ' + MONTHS[d.getUTCMonth()] : ''}`;
 }
+// 'Fri 30 Oct'
+export const dayMonth = (iso: string) => { const d = toDate(iso); return `${WD[isoDow(iso) - 1]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 // 'Mon 2 Nov 2026'
 export const longDay = (iso: string) => { const d = toDate(iso); return `${WD[isoDow(iso) - 1]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 // '26 Oct – 1 Nov 2026'

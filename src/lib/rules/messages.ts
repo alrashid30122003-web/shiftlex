@@ -149,3 +149,12 @@ export const oneLine = (v: Violation, week?: number) => { const e = explain(v, w
 
 // The rules page: every rule with its plain text (R12 shows its first text).
 export const textOf = (rule: RuleId): RuleText => RULE_TEXT[rule === 'R12' ? 'R12-late' : rule];
+
+// "Why Lukas?" under a leave-early request: why this person is suggested for the remaining hours. Plain words only;
+// the checks behind it are in cover.ts (who may be asked) and rules.ts (R1–R8 on every 7-day window, Art. 114, 115, 122).
+export function whyTaker(c: { tier: 1 | 2 | 3; reserve: boolean }, station: string, start: string, end: string) {
+  const when = start >= '16:00' ? 'free that evening' : end <= '13:00' ? 'free that morning' : 'free at that time';
+  const fit = c.tier === 1 ? `Works at the ${station} too` : c.reserve ? `A reserve trained for the ${station}` : `Trained for the ${station}`;
+  return `${fit}, ${when}, and within the law’s hours.`;
+}
+

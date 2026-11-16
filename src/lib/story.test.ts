@@ -17,6 +17,8 @@ const { escalateIfReal } = await import('./ticker');
 const { archiveWorker, unarchiveWorker, workersForWeek } = await import('./archive');
 const { BUSY_REMINDER_TITLE, busyDays, lastBusyDay, mondayReminder, need, removeBusyDays, saveBusyDays } = await import('./busy');
 const { addDays, dayLabel } = await import('./dates');
+const { LEAVE_COLUMNS, addMakeup, approveLeave, refuseLeave, uncovered, waitingCards } = await import('./leave');
+const { loadMonth } = await import('./month');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
 
@@ -417,7 +419,8 @@ describe('Busy days in the database', () => {
       expect(await mondayReminder(q)).toEqual([]);                            // the same Monday: only once
 
       await as(q, 'asta@demo.shiftlex.lt');
-      const mine = await q("select title, body, link from notifications where channel = 'inbox' and to_user = app_user() and title = $1", [BUSY_REMINDER_TITLE]);
+      // (only this Monday's: a real reminder from an earlier Monday may already be in the Inbox)
+      const mine = await q("select title, body, link from notifications where channel = 'inbox' and to_user = app_user() and title = $1 and link like '%week=2026-11-09%'", [BUSY_REMINDER_TITLE]);
       expect(mine).toEqual([{ title: 'Busy weekend coming? Set it now, so you can send the schedule to workers 7 days ahead',
         body: 'Next weekend is Fri 13 – Sun 15. If you expect more guests, mark those days as busy and say how many people each station needs. Week 46 starts on Mon 9: send it to workers today to give them 7 days’ notice.',
         link: '/schedule?branch=B&week=2026-11-09&busy=2026-11-13_2026-11-15' }]);
@@ -429,6 +432,132 @@ describe('Busy days in the database', () => {
       expect(await mondayReminder(q)).toEqual([]);
       await clock(q, 6 * 1440);                                               // the next Monday: again
       expect(await mondayReminder(q)).toHaveLength(1);
+    });
+  });
+});
+
+describe('Leave early / come late', () => {
+  const grillRows = (q: Q, day: string) => q<{ start_time: string; end_time: string; worker_id: string | null }>(
+    `select sh.start_time::text as start_time, sh.end_time::text as end_time, sh.worker_id from shifts sh join stations st on st.id = sh.station_id
+     join branches b on b.id = st.branch_id where b.letter = 'B' and st.code = 'GR' and sh.day = $1 and sh.kind not in ('cancelled', 'sick', 'leave')`, [day]);
+  const whole = { start: '10:00', end: '22:00' };
+
+  it('Eglė asks to leave at 17:00 on Friday → Asta approves → the grill partner takes over at double pay → the timesheet is already right', async () => {
+    await story(async (q) => {
+      // Wed 28 Oct — Eglė, on her phone: leave at 17:00 on Friday 30 Oct, don't pay the missing hours
+      await as(q, 'egle@demo.shiftlex.lt');
+      const friday = await shiftOf(q, 'B-002', '2026-10-30');
+      expect((await q('select request_leave($1, $2, $3::time, $4) as manager', [friday, 'leave', '17:00', 'unpaid']))[0].manager).toBe('Asta');
+
+      // Asta: an Inbox message and a card with a suggestion for the last 5 hours
+      const asta = await as(q, 'asta@demo.shiftlex.lt');
+      const actor = { userId: asta, role: 'manager' as const };
+      expect(await inbox(q)).toContain('Eglė wants to leave at 17:00 on Fri 30 Oct');
+      const [b] = await q("select id, break_rule from branches where letter = 'B'");
+      const [card] = await waitingCards(q, b as never, '2026-10-28');
+      expect(card.request).toMatchObject({ worker_name: 'Eglė', mode: 'leave', missing: 'unpaid' });
+      expect(card.split).toMatchObject({ keep: { start: '10:00', end: '17:00' }, rest: { start: '17:00', end: '22:00' }, before: 12, after: 7, missing: 5 });
+      expect(card.rate).toBe(2);                                             // week 44 was sent to workers long ago and Friday is 2 days away
+      expect(card.chosen).toMatchObject({ code: 'B-001', tier: 1 });         // Jonas works at the grill too and is off on Friday
+      expect(card.canRunShort).toBe(false);                                  // the grill has one person: nobody else is there in the evening
+      expect((await approveLeave(q, actor, card.request.id, null)).msg).toMatch(/cannot run with one person less/);
+
+      expect(await approveLeave(q, actor, card.request.id, card.chosen!.id)).toEqual({ ok: true, msg: 'Done. Eglė leaves at 17:00, Jonas takes over. Both have been told.' });
+      expect(await waitingCards(q, b as never, '2026-10-28')).toEqual([]);
+      // two rows on the grill on Friday whose times do not overlap; until Jonas answers, 17–22 has nobody yet
+      expect((await grillRows(q, '2026-10-30')).map((r) => `${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}`).sort()).toEqual(['10:00–17:00', '17:00–22:00']);
+      expect(uncovered(await grillRows(q, '2026-10-30'), whole)).toEqual([{ start: '17:00', end: '22:00', have: 0 }]);
+
+      // Jonas, on his phone: an offer for those hours, naming Eglė, at double pay — he accepts
+      await as(q, 'b-001@demo.shiftlex.lt');
+      const [offer] = await q("select id, takeover_of, rate::float as rate, start_time::text as start_time, end_time::text as end_time from offers where worker_id = my_worker() and status = 'pending'");
+      expect(offer).toMatchObject({ takeover_of: 'Eglė', rate: 2, start_time: '17:00:00', end_time: '22:00:00' });
+      expect((await q('select answer_offer($1, true) as r', [offer.id]))[0].r).toBe('accepted');
+      expect(await q("select kind, rate::float as rate, start_time::text as start_time from v_shifts where worker_id = my_worker() and day = '2026-10-30'")).toEqual([{ kind: 'cover', rate: 2, start_time: '17:00:00' }]);
+      expect((await q(`select ${LEAVE_COLUMNS} from leave_requests where taker_id = my_worker()`))[0]).toMatchObject({ worker_name: 'Eglė', taker_name: 'Jonas', pay_rate: 2 });
+
+      // Eglė was told twice (yes; who takes over) and her Friday is 10:00–17:00
+      await as(q, 'egle@demo.shiftlex.lt');
+      expect(await inbox(q)).toEqual(expect.arrayContaining(['Yes — you can leave at 17:00 on Fri 30 Oct', 'Jonas takes over at 17:00 on Fri 30 Oct']));
+      expect(await q("select start_time::text as s, end_time::text as e from v_shifts where worker_id = my_worker() and day = '2026-10-30'")).toEqual([{ s: '10:00:00', e: '17:00:00' }]);
+
+      // the station is never empty, and month end needs nothing from anyone
+      await as(q, 'asta@demo.shiftlex.lt');
+      expect(uncovered(await grillRows(q, '2026-10-30'), whole)).toEqual([]);
+      const month = (await loadMonth(q, 'B', '2026-10'))!;
+      const line = (code: string) => month.rows.find((r) => r.worker.code === code)!;
+      expect(line('B-002')).toMatchObject({ normal: 19, unpaid: 5, holiday: 0, owed: 0 });   // Fri 7 h + Sat 12 h, and 5 h shown as unpaid
+      expect(line('B-001')).toMatchObject({ normal: 48, double: 5 });                         // Mon–Thu, plus the 5 h at 2×
+    });
+  });
+
+  it('“I’ll work them another day”: both get the reminder and the manager adds the extra shift from it; a no carries the comment', async () => {
+    await story(async (q) => {
+      // Paulius (fryer, B-004) can only start at 13:00 on Saturday 31 Oct and will work the 3 hours another day
+      await as(q, 'b-004@demo.shiftlex.lt');
+      await q('select request_leave($1, $2, $3::time, $4)', [await shiftOf(q, 'B-004', '2026-10-31'), 'late', '13:00', 'makeup']);
+      const asta = await as(q, 'asta@demo.shiftlex.lt');
+      const actor = { userId: asta, role: 'manager' as const };
+      const [b] = await q("select id, break_rule from branches where letter = 'B'");
+      const [card] = await waitingCards(q, b as never, '2026-10-28');
+      expect(card.split).toMatchObject({ keep: { start: '13:00', end: '22:00' }, rest: { start: '10:00', end: '13:00' }, missing: 3 });
+      expect(card.chosen).toMatchObject({ code: 'B-003' });                  // Laima, the other fryer, is off on Saturday
+      expect((await approveLeave(q, actor, card.request.id, card.chosen!.id)).msg).toBe('Done. Paulius starts at 13:00, Laima covers until then. Both have been told.');
+
+      const owes = 'Paulius still owes 3 hours this month — pick a day.';
+      const [mine] = await q("select link from notifications where to_user = app_user() and title = $1", [owes]);
+      expect(mine.link).toBe(`/schedule?branch=B&week=2026-10-26&owes=${card.request.id}`);
+      expect((await loadMonth(q, 'B', '2026-10'))!.rows.find((r) => r.worker.code === 'B-004')).toMatchObject({ owed: 3 });
+
+      // from the reminder: Thursday 29 Oct at 10:00 — three hours, checked against the law like any shift
+      expect((await addMakeup(q, card.request.id, '2026-11-03', '10:00')).msg).toMatch(/same month/);
+      expect((await addMakeup(q, card.request.id, '2026-10-30', '10:00')).msg).toMatch(/already has something on Fri 30/);
+      expect(await addMakeup(q, card.request.id, '2026-10-29', '10:00')).toEqual({ ok: true, msg: 'Paulius works the 3 hours back on Thu 29, 10:00–13:00. It follows all rules.' });
+      expect((await loadMonth(q, 'B', '2026-10'))!.rows.find((r) => r.worker.code === 'B-004')).toMatchObject({ owed: 0 });
+      expect((await addMakeup(q, card.request.id, '2026-10-29', '14:00')).ok).toBe(false);          // only once
+
+      await as(q, 'b-004@demo.shiftlex.lt');
+      expect(await inbox(q)).toEqual(expect.arrayContaining(['Yes — you can start at 13:00 on Sat 31 Oct', owes, 'Extra shift on Thu 29 Oct, 10:00–13:00']));
+
+      // Eglė asks for Sunday; Asta says no with a comment
+      await as(q, 'egle@demo.shiftlex.lt');
+      await q('select request_leave($1, $2, $3::time, $4)', [await shiftOf(q, 'B-002', '2026-11-01'), 'leave', '18:00', 'holiday']);
+      await as(q, 'asta@demo.shiftlex.lt');
+      const [sunday] = await waitingCards(q, b as never, '2026-10-28');
+      expect(await refuseLeave(q, actor, sunday.request.id, 'We are full that evening')).toEqual({ ok: true, msg: 'Eglė has been told: no.' });
+      await as(q, 'egle@demo.shiftlex.lt');
+      expect(await inbox(q)).toContain('No — please work your whole shift on Sun 1 Nov');
+      expect(await q("select status, comment from leave_requests where worker_id = my_worker()")).toEqual([{ status: 'refused', comment: 'We are full that evening' }]);
+      // only your own shift: Eglė cannot ask for Jonas's (asked last: a refusal by the database ends the transaction)
+      await as(q, 'asta@demo.shiftlex.lt');
+      const jonasMonday = await shiftOf(q, 'B-001', '2026-10-29');
+      await as(q, 'egle@demo.shiftlex.lt');
+      await expect(q('select request_leave($1, $2, $3::time, $4)', [jonasMonday, 'leave', '17:00', 'unpaid'])).rejects.toThrow(/not your shift/);
+    });
+  });
+
+  it('“Approve — nobody takes over” is possible only when someone else is at the station for those hours', async () => {
+    await story(async (q) => {
+      // Saturday 31 Oct is busy: Asta also puts Jonas on the grill, 10:00–22:00
+      const asta = await as(q, 'asta@demo.shiftlex.lt');
+      const actor = { userId: asta, role: 'manager' as const };
+      const [jonas] = await q("select id, station_id from v_workers where code = 'B-001'");
+      await q("insert into shifts (station_id, worker_id, day, start_time, end_time, rate) values ($1, $2, '2026-10-31', '10:00', '22:00', 1)", [jonas.station_id, jonas.id]);
+
+      await as(q, 'egle@demo.shiftlex.lt');
+      await q('select request_leave($1, $2, $3::time, $4)', [await shiftOf(q, 'B-002', '2026-10-31'), 'leave', '17:00', 'holiday']);
+      await as(q, 'asta@demo.shiftlex.lt');
+      const [b] = await q("select id, break_rule from branches where letter = 'B'");
+      const [card] = await waitingCards(q, b as never, '2026-10-28');
+      expect(card.canRunShort).toBe(true);                                    // Jonas is at the grill all evening
+      expect(await approveLeave(q, actor, card.request.id, null)).toEqual({ ok: true, msg: 'Done. Eglė leaves at 17:00, nobody takes over. Eglė has been told.' });
+      expect((await q(`select ${LEAVE_COLUMNS} from leave_requests where id = $1`, [card.request.id]))[0])
+        .toMatchObject({ status: 'approved', takeover: 'none', takeover_shift_id: null, missing_hours: 5 });
+      // no extra row was made, and the grill is never without anybody: two people until 17:00, one after
+      const rows = await grillRows(q, '2026-10-31');
+      expect(rows).toHaveLength(2);
+      expect(uncovered(rows, whole)).toEqual([]);
+      expect((await loadMonth(q, 'B', '2026-10'))!.rows.find((r) => r.worker.code === 'B-002')).toMatchObject({ holiday: 5, unpaid: 0, owed: 0 });
     });
   });
 });

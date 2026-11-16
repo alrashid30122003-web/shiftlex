@@ -11,6 +11,7 @@ import { oneLine } from '@/lib/rules/messages';
 import { publishWeek as publish } from '@/lib/publish';
 import { workersForWeek } from '@/lib/archive';
 import { daysInRange, mondayReminder, removeBusyDays, saveBusyDays } from '@/lib/busy';
+import { addMakeup, approveLeave, refuseLeave } from '@/lib/leave';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
 type Week = { userId: string; monday: string; branchId: string; week: Row | undefined; today: string };
@@ -270,5 +271,23 @@ export async function copyBusy(form: FormData) {
 // Back to normal days.
 export async function removeBusy(form: FormData) {
   await onWeek(form, async (q, { branchId }) => (await removeBusyDays(q, branchId, String(form.get('from')), String(form.get('to')))).msg);
+}
+
+// ---------- leave early / come late: the manager's three answers ----------
+// Yes: `takerId` takes over the remaining hours (they get an offer), or null = nobody takes over.
+export async function answerLeave(requestId: string, takerId: string | null, form: FormData) {
+  const s = await requireRole('manager', 'gm');
+  await onWeek(form, async (q) => (await approveLeave(q, { userId: s.userId, role: s.role as Actor['role'] }, requestId, takerId)).msg);
+}
+
+// No, with the short comment typed next to the button.
+export async function sayNoLeave(requestId: string, form: FormData) {
+  const s = await requireRole('manager', 'gm');
+  await onWeek(form, async (q) => (await refuseLeave(q, { userId: s.userId, role: s.role as Actor['role'] }, requestId, String(form.get(`comment_${requestId}`) ?? ''))).msg);
+}
+
+// "Still owes 5 hours — pick a day": add the extra shift from the reminder.
+export async function makeUp(requestId: string, form: FormData) {
+  await onWeek(form, async (q) => (await addMakeup(q, requestId, String(form.get('day')), String(form.get('start')))).msg);
 }
 

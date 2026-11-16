@@ -12,7 +12,7 @@ export const HELP = {
   },
   requests: {
     title: 'Requests',
-    text: 'Another restaurant can ask to borrow one of your people for a shift. Nothing happens until you answer. Press Approve or Refuse.',
+    text: 'Workers can ask to leave early or come late. Approve it and ShiftLex finds someone for the remaining hours and tells both of them.',
   },
   deadlines: {
     title: 'Deadlines',
@@ -82,6 +82,6 @@ export const GUIDE: Record<GuideRole, { title: string; text: string }[]> = {
   worker: [
     { title: 'Your week', text: 'These are your shifts. Use the arrows at the bottom to see other weeks.' },
     { title: 'Offers: accept or decline, no reason needed', text: 'An extra shift is always a question, never an order. Saying no is never counted against you.' },
-    { title: 'Requests and documents', text: 'Ill? Press “I am sick” on that day: no approval is needed. Messages and papers from your manager arrive in Inbox.' },
+    { title: 'Need to leave early one day?', text: 'Requests → Leave early. We’ll sort out the rest of the shift.' },
   ],
 };

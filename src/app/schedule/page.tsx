@@ -9,14 +9,17 @@ import { CoverPanel } from '@/components/CoverPanel';
 import { Help } from '@/components/Help';
 import { Guide } from '@/components/Guide';
 import { RuleCards } from '@/components/RuleCard';
+import { LeaveRequestCard } from '@/components/LeaveCard';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
 import { addDays, dayLabel, isoWeek, longDay, mondayOf, weekDays, weekRange } from '@/lib/dates';
 import { W, pay, plain } from '@/lib/words';
 import { busyDays, daysInRange, groupBusy, lastBusyDay, need, needsSummary, rangeLabel } from '@/lib/busy';
+import { LEAVE_COLUMNS, approvedLeaves, owesText, splitOf, uncovered, uncoveredLabel, waitingCards, type LeaveRow } from '@/lib/leave';
+import { monthEnd } from '@/lib/timesheet';
 import { checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
-import { addShift, answerLending, copyBusy, generateWeek, moveClock, publishWeek, removeBusy, saveBusy, setClockMode } from './actions';
+import { addShift, answerLending, copyBusy, generateWeek, makeUp, moveClock, publishWeek, removeBusy, saveBusy, setClockMode } from './actions';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
@@ -36,7 +39,7 @@ async function coverData(q: Query, openShiftId: string) {
 
 // Manager: own branch only (the database refuses anything else). General manager: ?branch=A|B|C.
 // Any week: ?week=YYYY-MM-DD (its Monday). Default = the week of today (in demo mode: the demo story's week 44).
-export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ branch?: string; week?: string; msg?: string; move?: string; cover?: string; add?: string; busy?: string; copy?: string }> }) {
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ branch?: string; week?: string; msg?: string; move?: string; cover?: string; add?: string; busy?: string; copy?: string; pick?: string; owes?: string }> }) {
   const s = await requireRole('manager', 'gm');
   const params = await searchParams;
   const letter = branchLetterFor(s, params.branch);
@@ -47,7 +50,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     const clock = await getClock(q);
     const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(params.week ?? '') ? params.week! : clock.today);
     const days = weekDays(monday);
-    const [branch] = await q(`select b.id, b.name, c.name as company, to_char(b.open_time, 'HH24:MI') as open_time, to_char(b.close_time, 'HH24:MI') as close_time
+    const [branch] = await q(`select b.id, b.name, b.break_rule, c.name as company, to_char(b.open_time, 'HH24:MI') as open_time, to_char(b.close_time, 'HH24:MI') as close_time
                               from branches b join companies c on c.id = b.company_id where b.letter = $1`, [letter]);
     if (!branch) return null;
     return {
@@ -69,11 +72,15 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       cover: params.cover ? await coverData(q, params.cover) : null,
       // busy days of this week; and for the busy-day form (?busy=first_last): what is saved for its first day, and the last busy day to copy from
       busy: await busyDays(q, branch.id, days[0], days[6]),
+      // leave early / come late: requests waiting for an answer (any week), the approved ones of this week, and ?owes=<id>
+      leaveCards: await waitingCards(q, { id: branch.id, break_rule: branch.break_rule }, clock.today, Object.fromEntries([(params.pick ?? ':').split(':') as [string, string]])),
+      splits: await approvedLeaves(q, { branchId: branch.id, from: days[0], to: days[6] }),
+      owes: params.owes ? (await q<LeaveRow>(`select ${LEAVE_COLUMNS} from leave_requests where id = $1 and branch_id = $2 and status = 'approved' and missing = 'makeup'`, [params.owes, branch.id]))[0] ?? null : null,
       busyForm: busyRange ? { existing: (await busyDays(q, branch.id, busyRange[0], busyRange[0]))[0] ?? null, last: await lastBusyDay(q, branch.id, busyRange[0]) } : null,
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, workers: own, shifts, checkShifts, week, approvals, away, cover, busy, busyForm } = data;
+  const { clock, monday, days, branch, stations, workers: own, shifts, checkShifts, week, approvals, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
   const today = clock.today;
   // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
@@ -83,9 +90,23 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const violations = [...checkAll(checkShifts, { from: days[0], to: days[6] }), ...(week?.published_at ? checkPublish(week.published_at, monday) : [])];
   const errors = violations.filter((v) => v.level === 'error');
   // every station needs `headcount` people every day: days with fewer (an open shift waiting for cover counts as covered)
-  const planned = (st: Station, d: string) => shifts.filter((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave').length;
+  // Too few people: looked at by the hour, not by the day. On a station's day the rows are cut wherever one starts
+  // or ends; a stretch with fewer people than needed is a gap ("17–22 nobody yet"). A shift waiting for a replacement
+  // counts as somebody on the way (it has its own "nobody yet" place), and so does "one person less (approved)".
+  const stationGaps = (st: Station, d: string): string[] => {
+    const rows = shifts.filter((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave');
+    const needed = need(st, d, busy), tag = busy.some((x) => x.day === d) ? ' (busy day)' : '';
+    if (rows.length === 0) return [`${dayLabel(d)} 0 of ${needed}${tag}`];
+    if (rows.some((x) => x.end_time <= x.start_time)) return rows.length < needed ? [`${dayLabel(d)} ${rows.length} of ${needed}${tag}`] : [];   // a shift over midnight: counted by the day
+    const less = splits.filter((x) => x.day === d && x.takeover === 'none' && rows.some((s) => s.id === x.shift_id))
+      .map((x) => ({ ...splitOf(x, branch.break_rule).rest, old: { start: x.old_start.slice(0, 5), end: x.old_end.slice(0, 5) } }));
+    const all = [...rows.map((x) => ({ start_time: x.start_time.slice(0, 5), end_time: x.end_time.slice(0, 5), worker_id: x.worker_id ?? 'on the way' })),
+      ...less.map((x) => ({ start_time: x.start, end_time: x.end, worker_id: 'approved' }))];
+    const whole = { start: all.map((x) => x.start_time).sort()[0], end: all.map((x) => x.end_time).sort().reverse()[0] };
+    return uncovered(all, whole, needed).map((u) => (u.start === whole.start && u.end === whole.end ? `${dayLabel(d)} ${u.have} of ${needed}${tag}` : `${dayLabel(d)} ${uncoveredLabel(u, needed)}${tag}`));
+  };
   const gaps = shifts.length === 0 ? [] : stations
-    .map((st) => ({ st, days: days.filter((d) => planned(st, d) < need(st, d, busy)) }))
+    .map((st) => ({ st, days: days.flatMap((d) => stationGaps(st, d)) }))
     .filter((g) => g.days.length > 0);
   const gapDays = gaps.reduce((n, g) => n + g.days.length, 0);
   // adding a shift by hand: ?add=<worker id>_<day>, only for a day from today on where that person has nothing yet
@@ -149,12 +170,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           )}
         </form>
 
-        <form className={`mb-4 rounded-lg px-4 py-2.5 text-sm ${approvals.length ? 'border-[1.5px] border-[#1F4489] bg-[#F3F7FE]' : 'border border-[#DCE3DF] bg-white'}`}>
+        <form id="requests" className={`mb-4 rounded-lg px-4 py-2.5 text-sm ${leaveCards.length + approvals.length ? 'border-[1.5px] border-[#1F4489] bg-[#F3F7FE]' : 'border border-[#DCE3DF] bg-white'}`}>
           <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
           <div className="flex flex-wrap items-center">
-            <span className={`font-semibold ${approvals.length ? 'text-[#1F4489]' : ''}`}>Requests</span><Help topic="requests" />
-            <span className="ml-3 text-[#4B5A53]">{approvals.length === 0 ? 'No requests waiting.' : 'Another restaurant asks to borrow one of your people. Nothing happens until you answer.'}</span>
+            <span className={`font-semibold ${leaveCards.length + approvals.length ? 'text-[#1F4489]' : ''}`}>Requests</span><Help topic="requests" />
+            {leaveCards.length + approvals.length === 0 && <span className="ml-3 text-[#4B5A53]">No requests waiting.</span>}
           </div>
+          {leaveCards.map((c) => <LeaveRequestCard key={c.request.id} card={c} changeHref={(workerId) => `/schedule?branch=${letter}&week=${monday}&pick=${c.request.id}:${workerId}#requests`} />)}
+          {approvals.length > 0 && <div className="mt-2 text-[#4B5A53]">Another restaurant asks to borrow one of your people. Nothing happens until you answer.</div>}
           {approvals.map((a) => (
             <div key={a.id} className="flex flex-wrap items-center gap-2 py-1">
               <span><b>{a.full_name}</b> {a.code} → {a.zone} · {dayLabel(a.day)} · {pay(a.rate)} · the hours go on the month-end paper between the two companies</span>
@@ -163,6 +186,23 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </div>
           ))}
         </form>
+
+        {owes && (owes.makeup_shift_id
+          ? <p className="mb-4 rounded-lg border border-[#B9DEC6] bg-[#EEF8F1] px-4 py-2.5 text-sm text-[#1D6B3E]">✓ {owes.worker_name}’s {owes.missing_hours} hours are already planned as an extra shift.</p>
+          : (
+            <form className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border-[1.5px] border-[#0B6B5E] bg-white p-4 text-sm">
+              <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
+              <div className="w-full">
+                <div className="text-xs font-semibold text-[#0B6B5E]">Hours to make up</div>
+                <div className="text-lg font-bold">{owesText(owes.worker_name, owes.missing_hours ?? 0)}</div>
+                <div className="text-xs text-[#4B5A53]">Choose a day this month that is still ahead. ShiftLex adds a shift of that length for {owes.worker_name} and checks it against the law first.</div>
+              </div>
+              <label className="text-xs font-semibold">Day<input name="day" type="date" required min={today} max={monthEnd(owes.day.slice(0, 7))} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
+              <label className="text-xs font-semibold">Start<input name="start" type="time" required defaultValue={branch.open_time} className="mt-0.5 block rounded-md border border-[#C9D3CE] px-2 py-1.5 text-sm font-normal" /></label>
+              <button formAction={makeUp.bind(null, owes.id)} className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Add the extra shift</button>
+              <a href={link(monday)} className="py-2 text-sm font-semibold text-[#4B5A53] hover:underline">Cancel</a>
+            </form>
+          ))}
 
         {away.length > 0 && (
           <div className="mb-4 rounded-lg border border-[#DCE3DF] bg-white px-4 py-3 text-sm">
@@ -254,7 +294,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {gaps.length > 0 && (
           <div className="mb-4 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-2.5 text-sm text-[#8F2414]">
             <div className="font-semibold">Too few people planned at {gaps.length === 1 ? 'one station' : `${gaps.length} stations`} on some days</div>
-            {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code}: {g.days.map((d) => `${dayLabel(d)} ${planned(g.st, d)} of ${need(g.st, d, busy)}${busy.some((x) => x.day === d) ? ' (busy day)' : ''}`).join(', ')}</div>)}
+            {gaps.map((g) => <div key={g.st.id}><b>{g.st.name}</b> {letter}-{g.st.code}: {g.days.join(', ')}</div>)}
             <div className="mt-1 text-xs">Give someone that station and a pattern whose days fit (Staff page) and generate again — or click a day off to add a shift by hand.</div>
           </div>
         )}
@@ -302,7 +342,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
 
         {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} problems={violations.filter((v) => v.level === 'error' && v.worker_id === moving.worker_id && flags(v, moving.day))} letter={letter} monday={monday} published={!!week?.published_at} today={today} />}
 
-        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)}
+        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)} splits={splits}
           violations={violations} selected={moving?.id}
           moveHref={(x) => (x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= today ? `/schedule?branch=${letter}&week=${monday}&move=${x.id}` : null)}
           coverHref={(x) => `/schedule?branch=${letter}&week=${monday}&cover=${x.id}`}

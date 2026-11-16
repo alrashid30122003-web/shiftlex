@@ -64,7 +64,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
               <tr className="border-b border-[#EEF1EF] text-xs text-[#4B5A53]">
                 <th className="px-4 py-2 text-left font-semibold">Code</th><th className="px-2 py-2 text-left font-semibold">Name</th>
                 <th className={th}>Normal hours</th><th className={th}>Double-pay hours (2×)</th><th className={th}>of which at night</th><th className={th}>Hours lent out</th>
-                <th className={th}>Sick days paid by employer</th><th className={th}>Sick days paid by Sodra</th><th className={th}>Leave days</th>
+                <th className={th}>Sick days paid by employer</th><th className={th}>Sick days paid by Sodra</th><th className={th}>Leave days</th><th className={th}>Missing hours</th>
                 <th className={th}>Total hours</th><th className={`${th} pr-4`}>Avg / week</th>
               </tr>
             </thead>
@@ -80,20 +80,21 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
                   <td className={`${td} text-[#7A4B00]`}>{n(r.sickEmployer)}</td>
                   <td className={`${td} text-[#7A4B00]`}>{n(r.sickSodra)}</td>
                   <td className={td}>{n(r.leave)}</td>
+                  <td className={`${td} whitespace-nowrap text-[#7A4B00]`}>{[r.unpaid ? `${r.unpaid} unpaid` : '', r.holiday ? `${r.holiday} holiday` : '', r.owed ? `${r.owed} to make up` : ''].filter(Boolean).join(' · ')}</td>
                   <td className={`${td} font-semibold`}>{r.total}</td>
                   <td className={`${td} pr-4 ${r.overAverage ? 'font-bold text-[#8F2414]' : 'text-[#4B5A53]'}`} title={r.overAverage ? `${RULE_TEXT.R4.title}. ${RULE_TEXT.R4.law}` : undefined}>{r.avgWeek}{r.overAverage ? ' · too high' : ''}</td>
                 </tr>
               ))}
-              {m.rows.length === 0 && <tr><td colSpan={11} className="px-4 py-6 text-center text-[#4B5A53]">No hours yet this month. They appear here as soon as shifts are planned.</td></tr>}
+              {m.rows.length === 0 && <tr><td colSpan={12} className="px-4 py-6 text-center text-[#4B5A53]">No hours yet this month. They appear here as soon as shifts are planned.</td></tr>}
               <tr className="bg-[#F3F5F4] font-semibold">
                 <td className="px-4 py-2" /><td className="px-2 py-2">Total</td>
                 <td className={td}>{n(m.sum.normal)}</td><td className={td}>{n(m.sum.double)}</td><td className={td}>{n(m.sum.night)}</td><td className={td}>{n(m.sum.lent)}</td>
-                <td className={td}>{n(m.sum.sickEmployer)}</td><td className={td}>{n(m.sum.sickSodra)}</td><td className={td}>{n(m.sum.leave)}</td><td className={td}>{m.sum.total}</td><td />
+                <td className={td}>{n(m.sum.sickEmployer)}</td><td className={td}>{n(m.sum.sickSodra)}</td><td className={td}>{n(m.sum.leave)}</td><td className={td}>{n(m.sum.unpaid + m.sum.holiday + m.sum.owed)}</td><td className={td}>{m.sum.total}</td><td />
               </tr>
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-[#4B5A53]">Hours are counted after unpaid breaks and shown by type. There is no money here: payroll works out the pay. Double pay (2×) is for a public holiday, or for a replacement shift someone accepted on their day off. Night hours are those between 22:00 and 06:00; they are paid at least one and a half times. Nobody may average more than 48 hours a week over the month. <span className="text-[#6B7872]">Labour Code Art. 144, 117, 114(1), 119(3)</span></p>
+        <p className="mt-2 text-xs text-[#4B5A53]">Hours are counted after unpaid breaks and shown by type. There is no money here: payroll works out the pay. Double pay (2×) is for a public holiday, or for a replacement shift someone accepted on their day off. Night hours are those between 22:00 and 06:00; they are paid at least one and a half times. Nobody may average more than 48 hours a week over the month. Missing hours are those someone did not work after leaving early or coming late: unpaid, taken from holiday days, or still to make up this month. <span className="text-[#6B7872]">Labour Code Art. 144, 117, 114(1), 119(3)</span></p>
         {m.rows.some((r) => r.overAverage) && (
           <div className="mt-3 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-3 text-sm">
             <h3 className="font-bold text-[#8F2414]">{RULE_TEXT.R4.title}</h3>

@@ -1,6 +1,6 @@
 // Tests for the month-end timesheet (hours by type, sick days, lent hours). Run: npm test
 import { describe, expect, it } from 'vitest';
-import { monthEnd, timesheet, totals, type TsShift, type TsWorker } from './timesheet';
+import { monthEnd, timesheet, totals, type TsLeave, type TsShift, type TsWorker } from './timesheet';
 
 const worker = (id: string, status = 'active'): TsWorker => ({ id, code: id, full_name: id, station: 'Grill', status });
 const sh = (w: string, day: string, kind = 'planned', rate = 1, branch = 'B', start = '10:00', end = '22:00'): TsShift =>
@@ -74,3 +74,28 @@ describe('other columns', () => {
     expect(line(rows, 'K')).toMatchObject({ normal: 12, night: 1, total: 12 });
   });
 });
+
+describe('leave early / come late in the timesheet', () => {
+  // each of them left at 17:00 on Friday 30 Oct (7 h worked instead of 12); Lukas took the last 5 hours at 2×
+  const friday = (w: string) => sh(w, oct(30), 'planned', 1, 'B', '10:00', '17:00');
+  const leave = (worker_id: string, missing: TsLeave['missing'], madeUp = false): TsLeave => ({ worker_id, day: oct(30), missing, hours: 5, madeUp });
+
+  it('(d) the three choices for the missing hours give three different lines; the person who took over has 5 h at 2×', () => {
+    const shifts = [friday('Unpaid'), friday('Holiday'), friday('Owes'), friday('Paid back'), sh('Paid back', oct(29), 'planned', 1, 'B', '10:00', '15:00'),
+      sh('Lukas', oct(30), 'cover', 2, 'B', '17:00', '22:00')];
+    const rows = timesheet(['Unpaid', 'Holiday', 'Owes', 'Paid back', 'Lukas'].map((w) => worker(w)), shifts, '2026-10', 'B',
+      [leave('Unpaid', 'unpaid'), leave('Holiday', 'holiday'), leave('Owes', 'makeup'), leave('Paid back', 'makeup', true)]);
+    expect(line(rows, 'Unpaid')).toMatchObject({ normal: 7, total: 7, unpaid: 5, holiday: 0, owed: 0 });
+    expect(line(rows, 'Holiday')).toMatchObject({ normal: 7, total: 7, unpaid: 0, holiday: 5, owed: 0 });
+    expect(line(rows, 'Owes')).toMatchObject({ normal: 7, total: 7, unpaid: 0, holiday: 0, owed: 5 });          // still to make up this month
+    expect(line(rows, 'Paid back')).toMatchObject({ normal: 12, total: 12, unpaid: 0, holiday: 0, owed: 0 });  // 7 h + the 5 h worked on another day
+    expect(line(rows, 'Lukas')).toMatchObject({ normal: 0, double: 5, total: 5 });
+    expect(totals(rows)).toMatchObject({ unpaid: 5, holiday: 5, owed: 5 });
+  });
+
+  it('a request of another month is not counted', () => {
+    const rows = timesheet([worker('A')], [friday('A')], '2026-10', 'B', [{ worker_id: 'A', day: '2026-11-02', missing: 'unpaid', hours: 5, madeUp: false }]);
+    expect(line(rows, 'A').unpaid).toBe(0);
+  });
+});
+

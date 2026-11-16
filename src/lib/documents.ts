@@ -165,11 +165,12 @@ export async function payrollXlsx(m: DocMeta, rows: TimesheetRow[], sick: SickLi
   };
 
   const hoursSheet = sheet('Valandos', [['Kodas', 9], ['Darbuotojas', 22], ['Darbo vieta', 18], ['Val. 1×', 9], ['Val. 2×', 9], ['Iš jų nakties val. (22–06)', 22],
-    ['Paskolinta val.', 14], ['Paskolinta kam', 14], ['Liga – darbdavio d.', 18], ['Liga – Sodros d.', 16], ['Atostogų d.', 12], ['Iš viso val.', 12], ['Vid. val./sav.', 13]]);
-  for (const r of rows) hoursSheet.addRow([r.worker.code, r.worker.full_name, r.worker.station ?? '', r.normal, r.double, r.night, r.lent, r.lentTo.join(', '), r.sickEmployer, r.sickSodra, r.leave, r.total, r.avgWeek]);
+    ['Paskolinta val.', 14], ['Paskolinta kam', 14], ['Liga – darbdavio d.', 18], ['Liga – Sodros d.', 16], ['Atostogų d.', 12], ['Iš viso val.', 12], ['Vid. val./sav.', 13],
+    ['Neapmokėtos val. (išėjo anksčiau / atėjo vėliau)', 20], ['Iš atostogų val.', 15], ['Atidirbti val.', 13]]);
+  for (const r of rows) hoursSheet.addRow([r.worker.code, r.worker.full_name, r.worker.station ?? '', r.normal, r.double, r.night, r.lent, r.lentTo.join(', '), r.sickEmployer, r.sickSodra, r.leave, r.total, r.avgWeek, r.unpaid, r.holiday, r.owed]);
   if (rows.length) {   // totals as real Excel formulas, so the accountant can check them
     const last = rows.length + 1, sumOf = (col: string, key: keyof TimesheetRow) => ({ formula: `SUM(${col}2:${col}${last})`, result: rows.reduce((n, r) => n + (r[key] as number), 0) });
-    const total = hoursSheet.addRow(['', 'Iš viso', '', sumOf('D', 'normal'), sumOf('E', 'double'), sumOf('F', 'night'), sumOf('G', 'lent'), '', sumOf('I', 'sickEmployer'), sumOf('J', 'sickSodra'), sumOf('K', 'leave'), sumOf('L', 'total'), '']);
+    const total = hoursSheet.addRow(['', 'Iš viso', '', sumOf('D', 'normal'), sumOf('E', 'double'), sumOf('F', 'night'), sumOf('G', 'lent'), '', sumOf('I', 'sickEmployer'), sumOf('J', 'sickSodra'), sumOf('K', 'leave'), sumOf('L', 'total'), '', sumOf('N', 'unpaid'), sumOf('O', 'holiday'), sumOf('P', 'owed')]);
     total.font = { bold: true };
   }
 
