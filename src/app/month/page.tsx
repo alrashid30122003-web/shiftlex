@@ -36,7 +36,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="text-[13px] font-medium text-[#4B5A53]">Month end · {m.branch.name} · {m.branch.company}</div>
+            <div className="text-[13px] font-medium text-[#4B5A53]">Month end · {m.branch.name}{m.branch.company !== m.branch.name ? ` · ${m.branch.company}` : ''}</div>
             <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">{monthLabel(m.month)}</h1><Help topic="monthEnd" /></div>
           </div>
           {m.closed

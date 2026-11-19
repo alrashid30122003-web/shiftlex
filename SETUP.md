@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (97): work patterns, rules engine, the plain-language rule texts and glossary, security, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green |
+| `npm test` | Runs all automatic tests (114): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -76,6 +76,27 @@ Branch A (**Molas Grill LT**) shows the real first names of its staff: the resta
 3. `npm install` → `npm run db:reset` → `npm run dev`.
 
 To look inside the database: open **pgAdmin 4** (installed with PostgreSQL) → Servers → PostgreSQL 18 → password = the admin password in `.env.local` (`PG_ADMIN_URL`, between `postgres:` and `@`) → Databases → shiftlex → Schemas → public → Tables.
+
+## Check: sign-up (a new restaurant starts by itself)
+
+Since 19 Nov 2026 the owner of any restaurant can sign up. Every sign-up is its own **group** (one or more restaurants).
+The demo restaurants A, B and C are one group, the "Demo restaurant group". No group can see or change anything of another.
+
+| Click | You should see |
+|---|---|
+| Log out → **Log in** page → **Sign up your restaurant** (also on the home page) | The form: name of the restaurant, company (if you want), your name, e-mail, password |
+| A password of 9 characters | The browser asks for at least 10 |
+| The e-mail `asta@demo.shiftlex.lt`, any 10-character password → **Create my restaurant** | "This e-mail address already has an account. Log in instead." What you typed stays, except the password |
+| A new e-mail (for a test: `owner@test.example`) → **Create my restaurant** | The schedule of the new restaurant with the box "Welcome. Four steps and your first week is planned": stations → work pattern → workers → fill the week |
+| The top menu | Your name · General manager. No "Switch to demo mode" (only the demo group has the demo clock) |
+| **Staff** → Stations → code `GR`, name `Grill` → **Add** | "Station Grill (GR) added." The zone is **A-GR**: the new restaurant is branch A of its own group, although the demo also has an A |
+| **Patterns** → **Copy to …** under an example | The pattern is copied into the new restaurant and checked |
+| **All branches** → **+ Add a restaurant** → a name → **Add restaurant** | "… was added as branch B." The group now has two restaurants; the tabs Branch A / Branch B appear |
+| **Inbox**, **Month end**, **All branches** | Only the new restaurant. Nothing of the demo group: no names, no messages, no documents |
+| Log in as **Lina** (General manager of the demo group) → **All branches** | The three demo restaurants only. The new one is not there |
+
+Six sign-ups from one connection within an hour: the sixth is stopped ("Too many sign-ups from this connection").
+The test restaurant stays in the database (nobody deletes); `npm run db:reset` gives the clean demo again.
 
 ## Check: step 1 (logins and roles)
 

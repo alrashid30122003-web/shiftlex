@@ -131,11 +131,11 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     <>
       <Header session={s} current="/schedule" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
-        <Guide role={s.role === 'gm' ? 'gm' : 'manager'} />
+        <Guide role={s.role === 'gm' && s.branches.length > 1 ? 'gm' : 'manager'} />
         <FirstSteps letter={letter} stations={stations.length} patterns={patternCount} workers={own.length} planned={shifts.length > 0} />
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="text-[13px] font-medium text-[#4B5A53]">Week {isoWeek(monday)} · {weekRange(monday)} · {branch.name} · {branch.company}</div>
+            <div className="text-[13px] font-medium text-[#4B5A53]">Week {isoWeek(monday)} · {weekRange(monday)} · {branch.name}{branch.company !== branch.name ? ` · ${branch.company}` : ''}</div>
             <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Schedule</h1><Help topic="schedule" /></div>
           </div>
           <div className="flex flex-wrap gap-2 text-sm">

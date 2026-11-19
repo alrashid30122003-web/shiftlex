@@ -36,7 +36,7 @@ export default async function Inbox() {
           {inbox.length === 0 && <li className="text-sm text-[#4B5A53]">No messages yet. News about your shifts will show up here.</li>}
         </ul>
 
-        <h2 className="mt-8 text-sm font-bold">Text messages (SMS) {s.role === 'gm' ? '— to everyone' : 'to you'} <span className="font-normal text-[#4B5A53]">· test mode: shown here, not really sent · at night (22:00–08:00) they wait until 08:00, unless urgent</span></h2>
+        <h2 className="mt-8 text-sm font-bold">Text messages (SMS) {s.role === 'gm' ? '— to everyone in your restaurants' : 'to you'} <span className="font-normal text-[#4B5A53]">· test mode: shown here, not really sent · at night (22:00–08:00) they wait until 08:00, unless urgent</span></h2>
         <ul className="mt-2 divide-y divide-[#EEF1EF] rounded-xl border border-[#DCE3DF] bg-white text-sm">
           {sms.map((n) => (
             <li key={n.id} className="px-4 py-2">
