@@ -61,9 +61,9 @@ async function undoneWithOwner(work: (q: Q, owner: Owner) => Promise<void>) {
 
 type Card = { o_name: string; o_email: string; o_password: string; o_until: Date };
 const MAIL = 'nauja@logins-test.example', OWN = 'seven quiet brown horses';
-// Asta (manager of B) adds a new cook and makes a login for her
+// Roberta (manager of B) adds a new cook and makes a login for her
 async function newWorkerWithLogin(q: Q, email = MAIL) {
-  await as(q, 'asta@demo.shiftlex.lt');
+  await as(q, 'roberta@demo.shiftlex.lt');
   const [w] = await q<{ id: string }>("insert into workers (branch_id, full_name) values (my_branch(), 'Nauja Testė') returning id");
   const [card] = await q<Card>('select * from create_login($1, $2)', [w.id, email]);
   return { worker: w.id, card };
@@ -92,7 +92,7 @@ describe('a manager makes a login for a worker', () => {
       expect(await q('select must_change from my_login()')).toEqual([{ must_change: false }]);
       expect(await logIn(q, MAIL, card.o_password)).toBeNull();          // the one-time password is worth nothing now
       expect(await logIn(q, MAIL, OWN)).not.toBeNull();
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       expect(await stateOf(q, MAIL)).toBe('active');
     });
   });
@@ -119,7 +119,7 @@ describe('a manager makes a login for a worker', () => {
         [other.id, 'not-an-address', /real e-mail address/],
         [other.id, 'someone@demo.shiftlex.lt', /belong to the demonstration/],
         [other.id, MAIL.toUpperCase(), /already belongs to another login/],
-        [other.id, 'asta@demo.shiftlex.lt', /belong to the demonstration/],
+        [other.id, 'roberta@demo.shiftlex.lt', /belong to the demonstration/],
         [worker, 'second@logins-test.example', /already has a login \(nauja@logins-test\.example\)/],
         ['00000000-0000-0000-0000-00000000abcd', 'x@logins-test.example', /Worker not found/],
       ];
@@ -132,7 +132,7 @@ describe('a manager makes a login for a worker', () => {
   });
   it('a worker who has only a login of the demonstration gets an own one in its place', async () => {
     await undone(async (q) => {
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       const [egle] = await q<{ id: string }>("select id from v_workers where code = 'B-002'");
       expect((await q('select state from logins_of(my_branch()) where worker_id = $1', [egle.id]))[0].state).toBe('demo');
       const [card] = await q<Card>('select * from create_login($1, $2)', [egle.id, 'egle@logins-test.example']);
@@ -144,7 +144,7 @@ describe('a manager makes a login for a worker', () => {
   });
   it('is refused for a worker who has left', async () => {
     await undone(async (q) => {
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       const [w] = await q<{ id: string }>("insert into workers (branch_id, full_name, status, last_day) values (my_branch(), 'Buvusi Testė', 'archived', app_today()) returning id");
       const error = await refused(q, 'select * from create_login($1, $2)', [w.id, MAIL]);
       expect(error?.code).toBe('SL001');
@@ -167,7 +167,7 @@ describe('who may look after a login', () => {
         expect(await q('select * from logins_of($1)', [branchB])).toEqual([]);
       };
       await cannot('b-001@demo.shiftlex.lt');          // a worker of the same restaurant
-      await cannot('tomas@demo.shiftlex.lt');          // the manager of restaurant C
+      await cannot('povilas@demo.shiftlex.lt');          // the manager of restaurant C
       await who(q, null);
       await q("select sign_up('Kavinė Testas', '', 'Ona Testė', 'owner@logins-test.example', 'four small green apples')");
       await cannot('owner@logins-test.example', 'four small green apples');   // the general manager of another group
@@ -182,26 +182,26 @@ describe('who may look after a login', () => {
     await undone(async (q) => {
       const { card } = await newWorkerWithLogin(q);
       const user = (await logIn(q, MAIL, card.o_password))!.id;
-      const asta = (await as(q, 'asta@demo.shiftlex.lt'))!.id, lina = (await as(q, 'lina@demo.shiftlex.lt'))!.id;
+      const roberta = (await as(q, 'roberta@demo.shiftlex.lt'))!.id, lina = (await as(q, 'lina@demo.shiftlex.lt'))!.id;
       // Lina (general manager of the group) gives Nauja a new one-time password
       const [again] = await q<Card>('select * from reset_login($1)', [user]);
       expect(again.o_password).not.toBe(card.o_password);
       // a manager cannot reset another manager, the general manager, or herself
-      const tomas = (await as(q, 'tomas@demo.shiftlex.lt'))!.id;
-      for (const target of [asta, lina, tomas]) {
+      const povilas = (await as(q, 'povilas@demo.shiftlex.lt'))!.id;
+      for (const target of [roberta, lina, povilas]) {
         expect((await refused(q, 'select * from reset_login($1)', [target]))?.message).toBe('Login not found.');
         expect((await refused(q, 'select set_login_active($1, false)', [target]))?.message).toBe('Login not found.');
       }
       // the shared logins of the demonstration stay as they are, also for the general manager
       await as(q, 'lina@demo.shiftlex.lt');
-      expect((await refused(q, 'select * from reset_login($1)', [asta]))?.message).toMatch(/shared login of the demonstration/);
-      expect((await refused(q, 'select set_login_active($1, false)', [asta]))?.message).toMatch(/shared login of the demonstration/);
+      expect((await refused(q, 'select * from reset_login($1)', [roberta]))?.message).toMatch(/shared login of the demonstration/);
+      expect((await refused(q, 'select set_login_active($1, false)', [roberta]))?.message).toMatch(/shared login of the demonstration/);
     });
   });
   it('only a general manager makes a manager, and only for a restaurant of the own group', async () => {
     await undone(async (q) => {
       const M = 'vadove@logins-test.example';
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       const [{ b: branchB }] = await q<{ b: string }>('select my_branch() as b');
       expect((await refused(q, 'select * from create_manager_login($1, $2, $3)', [branchB, 'Vadovė Testė', M]))?.message).toMatch(/Only the general manager/);
       // a new restaurant group: its owner cannot make a manager for a restaurant of the demonstration group …
@@ -233,7 +233,7 @@ describe('forgotten password, switching off, leaving', () => {
       const { card } = await newWorkerWithLogin(q);
       const session = (await logIn(q, MAIL, card.o_password))!;
       await q('select change_password(null, $1, $2)', [OWN, session.token]);
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       const [again] = await q<Card>('select * from reset_login($1)', [session.id]);
       expect(await alive(q, session.token)).toBe(false);
       expect(await logIn(q, MAIL, OWN)).toBeNull();
@@ -246,7 +246,7 @@ describe('forgotten password, switching off, leaving', () => {
     await undone(async (q) => {
       const { card } = await newWorkerWithLogin(q);
       const session = (await logIn(q, MAIL, card.o_password))!;
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       await q('select set_login_active($1, false)', [session.id]);
       expect(await stateOf(q, MAIL)).toBe('off');
       expect(await alive(q, session.token)).toBe(false);
@@ -255,7 +255,7 @@ describe('forgotten password, switching off, leaving', () => {
       expect(error?.code).toBe('SL001');
       expect(error?.message).toMatch(/switched off/);
       expect(await logIn(q, MAIL, 'a wrong password')).toBeNull();      // with a wrong password nothing is told
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       await q('select set_login_active($1, true)', [session.id]);
       expect(await logIn(q, MAIL, card.o_password)).not.toBeNull();
     });
@@ -264,7 +264,7 @@ describe('forgotten password, switching off, leaving', () => {
     await undone(async (q) => {
       const { worker, card } = await newWorkerWithLogin(q);
       const session = (await logIn(q, MAIL, card.o_password))!;
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       await q("update workers set status = 'archived', last_day = app_today() where id = $1", [worker]);
       expect(await alive(q, session.token)).toBe(true);                  // today is still a working day
       await q('update workers set last_day = app_today() - 1 where id = $1', [worker]);
@@ -272,7 +272,7 @@ describe('forgotten password, switching off, leaving', () => {
       await who(q, null);
       expect((await refused(q, 'select login($1, $2)', [MAIL, card.o_password]))?.message).toMatch(/switched off/);
       // the archive is undone: the login works again
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       await q("update workers set status = 'active', last_day = null where id = $1", [worker]);
       expect(await logIn(q, MAIL, card.o_password)).not.toBeNull();
     });
@@ -299,7 +299,7 @@ describe('guessing a password is slowed down', () => {
       const error = await refused(q, 'select login($1, $2)', [MAIL, card.o_password]);
       expect(error?.code).toBe('SL001');
       expect(error?.message).toMatch(/Too many wrong tries/);
-      expect(await as(q, 'asta@demo.shiftlex.lt')).not.toBeNull();       // other people are not held up
+      expect(await as(q, 'roberta@demo.shiftlex.lt')).not.toBeNull();       // other people are not held up
       // 15 minutes later the right password works again
       await owner("update login_failures set at = at - interval '16 minutes' where email = $1", [MAIL]);
       expect(await logIn(q, MAIL, card.o_password)).not.toBeNull();

@@ -25,8 +25,8 @@ async function andUndo(userId: string, work: Parameters<typeof asUser>[1]) {
 
 describe('logging in', () => {
   it('accepts the right password and refuses a wrong one', async () => {
-    expect(await idFor('asta@demo.shiftlex.lt')).toBeTruthy();
-    expect(await idFor('asta@demo.shiftlex.lt', 'wrong')).toBeNull();
+    expect(await idFor('roberta@demo.shiftlex.lt')).toBeTruthy();
+    expect(await idFor('roberta@demo.shiftlex.lt', 'wrong')).toBeNull();
   });
   it('the website cannot read password hashes', async () => {
     await expect(asUser(null, (q) => q('select * from users'))).rejects.toThrow(/permission denied/);
@@ -51,30 +51,30 @@ describe('worker Eglė (B-002)', () => {
   });
 });
 
-describe('manager Asta (branch B)', () => {
+describe('manager Roberta (branch B)', () => {
   it('sees the 18 workers of branch B and nobody else', async () => {
-    const asta = (await idFor('asta@demo.shiftlex.lt'))!;
-    const workers = await asUser(asta, (q) => q('select branch from v_workers'));
+    const roberta = (await idFor('roberta@demo.shiftlex.lt'))!;
+    const workers = await asUser(roberta, (q) => q('select branch from v_workers'));
     expect(workers).toHaveLength(18);
     expect(workers.every((w) => w.branch === 'B')).toBe(true);
   });
   it('cannot add a worker to branch A', async () => {
-    const asta = (await idFor('asta@demo.shiftlex.lt'))!;
-    await expect(asUser(asta, (q) => q("insert into workers (branch_id, full_name) select id, 'X' from branches where letter = 'A'")))
+    const roberta = (await idFor('roberta@demo.shiftlex.lt'))!;
+    await expect(asUser(roberta, (q) => q("insert into workers (branch_id, full_name) select id, 'X' from branches where letter = 'A'")))
       .rejects.toThrow(/row-level security/);
   });
   it('a new worker gets the next code automatically (B-019)', async () => {
-    const asta = (await idFor('asta@demo.shiftlex.lt'))!;
-    await andUndo(asta, async (q) => {
+    const roberta = (await idFor('roberta@demo.shiftlex.lt'))!;
+    await andUndo(roberta, async (q) => {
       const [w] = await q("insert into workers (branch_id, full_name) select id, 'Marta K.' from branches where letter = 'B' returning id");
       const [v] = await q('select code from v_workers where id = $1', [w.id]);
       expect(v.code).toBe('B-019');
     });
   });
   it('cannot delete anything', async () => {
-    const asta = (await idFor('asta@demo.shiftlex.lt'))!;
-    await expect(asUser(asta, (q) => q('delete from shifts'))).rejects.toThrow(/permission denied/);
-    await expect(asUser(asta, (q) => q('delete from workers'))).rejects.toThrow(/permission denied/);
+    const roberta = (await idFor('roberta@demo.shiftlex.lt'))!;
+    await expect(asUser(roberta, (q) => q('delete from shifts'))).rejects.toThrow(/permission denied/);
+    await expect(asUser(roberta, (q) => q('delete from workers'))).rejects.toThrow(/permission denied/);
   });
 });
 

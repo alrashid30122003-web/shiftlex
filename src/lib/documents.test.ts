@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { lendingActPdf, monthLt, npSd2Pdf, payrollXlsx, timesheetPdf, type DocMeta } from './documents';
 import { sickDays, timesheet, totals, type TsShift, type TsWorker } from './timesheet';
 
-const meta: DocMeta = { company: 'UAB [Company B]', branchName: 'Branch B', letter: 'B', month: '2026-10', closedAt: '2026-10-31 18:00', closedBy: 'Asta R.' };
+const meta: DocMeta = { company: 'UAB [Company B]', branchName: 'Branch B', letter: 'B', month: '2026-10', closedAt: '2026-10-31 18:00', closedBy: 'Roberta' };
 const worker = (id: string, name: string): TsWorker => ({ id, code: id, full_name: name, station: 'Grill', status: 'active' });
 const sh = (w: string, day: string, kind = 'planned', rate = 1, branch = 'B'): TsShift =>
   ({ id: `${w}-${day}`, worker_id: w, day, start_time: '10:00', end_time: '22:00', kind, rate, branch });

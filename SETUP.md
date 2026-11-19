@@ -86,7 +86,7 @@ The demo restaurants A, B and C are one group, the "Demo restaurant group". No g
 |---|---|
 | Log out → **Log in** page → **Sign up your restaurant** (also on the home page) | The form: name of the restaurant, company (if you want), your name, e-mail, password |
 | A password of 9 characters | The browser asks for at least 10 |
-| The e-mail `asta@demo.shiftlex.lt`, any 10-character password → **Create my restaurant** | "This e-mail address already has an account. Log in instead." What you typed stays, except the password |
+| The e-mail `roberta@demo.shiftlex.lt`, any 10-character password → **Create my restaurant** | "This e-mail address already has an account. Log in instead." What you typed stays, except the password |
 | A new e-mail (for a test: `owner@test.example`) → **Create my restaurant** | The schedule of the new restaurant with the box "Welcome. Four steps and your first week is planned": stations → work pattern → workers → fill the week |
 | The top menu | Your name · General manager. No "Switch to demo mode" (only the demo group has the demo clock) |
 | **Staff** → Stations → code `GR`, name `Grill` → **Add** | "Station Grill (GR) added." The zone is **A-GR**: the new restaurant is branch A of its own group, although the demo also has an A |
@@ -128,17 +128,17 @@ e-mail address of a login is not checked by a message to it.
 | Click | You should see |
 |---|---|
 | Eglė S. (Worker) | "My week": her 3 shifts Fri–Sun, nothing about anyone else |
-| Asta R. (Manager B) | Branch B schedule, 9 stations, 18 workers, "All shifts covered" |
+| Roberta (Manager B) | Branch B schedule, 9 stations, 18 workers, "All shifts covered" |
 | Jovita (Manager A) | Branch A (Molas Grill LT) schedule only (even typing `?branch=B` in the address shows A) |
 | Lina (General manager) | All branches: 3 cards, all covered; tabs A/B/C on the schedule |
-| As Asta, type `localhost:3000/branches` | Sent back to the schedule — managers cannot open the group page |
+| As Roberta, type `localhost:3000/branches` | Sent back to the schedule — managers cannot open the group page |
 | As Eglė, type `localhost:3000/schedule` | Sent back to My week |
 
 ## Check: step 2 (staff, generate, publish)
 
 | Click | You should see |
 |---|---|
-| Asta → **Schedule** | Week 44, green "Published 19 Oct" badge, no buttons (a published week is locked) |
+| Roberta → **Schedule** | Week 44, green "Published 19 Oct" badge, no buttons (a published week is locked) |
 | **Week 45 →** | "Not generated", empty grid |
 | **Generate from patterns** | "Week 45 generated from the work patterns: 63 new shifts" (9 stations × 7 days). Jonas Mon–Wed, Eglė Thu–Sun (Thursday moved), Mon 2 Nov shows 2× (holiday) |
 | **Publish week 45** | Green "Published …" badge; the message says it is less than 7 days ahead (Art. 115(2)) |
@@ -198,12 +198,12 @@ Do this in **demo mode** (Schedule → *Switch to demo mode*: pretend today is W
 | Click | You should see |
 |---|---|
 | **Eglė S.** → **Requests** → **Leave early or come late** → Friday 30, "I need to leave at" 17:00, "Don’t pay me for them" | The summary "You’ll work 10:00–17:00 on Friday, 7 hours instead of 12. The last 5 hours need someone else — your manager will arrange it. You don’t need to find anyone." |
-| **Send request** | "Sent to Asta. You’ll get an answer here." Friday shows "You asked to leave at 17:00 · waiting for an answer" |
-| **Asta R.** → **Schedule** → the **Requests** panel | "Eglė wants to leave at 17:00 on Fri 30 Oct. They chose: don’t pay the missing 5 hours. Jonas can take 17:00–22:00 (their rest day, so double pay)." with **Approve — Jonas takes over**, **Approve — nobody takes over** (grey: the grill would be empty), **Say no**, and under it in grey "Why Jonas? Works at the grill too, free that evening, and within the law’s hours." |
+| **Send request** | "Sent to Roberta. You’ll get an answer here." Friday shows "You asked to leave at 17:00 · waiting for an answer" |
+| **Roberta** → **Schedule** → the **Requests** panel | "Eglė wants to leave at 17:00 on Fri 30 Oct. They chose: don’t pay the missing 5 hours. Jonas can take 17:00–22:00 (their rest day, so double pay)." with **Approve — Jonas takes over**, **Approve — nobody takes over** (grey: the grill would be empty), **Say no**, and under it in grey "Why Jonas? Works at the grill too, free that evening, and within the law’s hours." |
 | **Approve — Jonas takes over** | "Done. Eglė leaves at 17:00, Jonas takes over. Both have been told." On the grid the grill gets a **Shared shift** row: Friday's cell is split "Eglė 10–17 | 17–22 nobody yet" |
 | **Jonas P.** → the offer card | "Can you do Friday 17:00–22:00 at the grill? 5 hours. It’s your rest day, so double pay." **Accept / Decline**, "No reason needed." |
 | **Accept** | Jonas's Friday: "17:00–22:00 · 5 h · double pay · you take over from Eglė". Eglė's Friday: "10:00–17:00 · 7 h · you leave early, Jonas takes over at 17:00" |
-| **Asta R.** → **Schedule** | The Friday grill cell: left "Eglė 10–17", right "Jonas 17–22 · 2×"; Eglė's row "10–17 · leaves early", Jonas's row "17–22 · takes over" |
+| **Roberta** → **Schedule** | The Friday grill cell: left "Eglė 10–17", right "Jonas 17–22 · 2×"; Eglė's row "10–17 · leaves early", Jonas's row "17–22 · takes over" |
 | **Month end** → October | Eglė: Missing hours "5 unpaid"; Jonas: 5 double-pay hours. Nobody had to do anything |
 | The same with "I’ll work them another day this month" | Both get the Inbox message "… still owes 5 hours this month — pick a day."; the manager's opens a small form that adds the extra shift |
 
@@ -213,7 +213,7 @@ Afterwards **Switch to real time**. (In the demo data the first suggestion is Jo
 
 | Click | You should see |
 |---|---|
-| Asta → **Schedule** (week 44) | Green line "✓ Every worker passes R1–R8 and R10–R12 this week" |
+| Roberta → **Schedule** (week 44) | Green line "✓ Every worker passes R1–R8 and R10–R12 this week" |
 | Click **Paulius D.'s Friday 30** cell | Panel "Move a shift · Paulius D. · Fri 30". Every worker is listed with the result of the rules check, same station first |
 | Look at **Laima V.** | Red **R2** "60 h planned in 7 days (Sat 24 – Fri 30), limit 52 h (Art. 115(3))" — and no Move button |
 | Jonas P. | Red R2 too (he already has Mon–Thu). Had he reported sick (step 4), he would show "sick or on leave — not offered" |
@@ -231,25 +231,25 @@ Afterwards **Switch to real time**. (In the demo data the first suggestion is Jo
 | Click | You should see |
 |---|---|
 | Log in as **Jonas P.** (story workers, bottom of the login page) → Thu 29 → **I am sick** → **Yes, I am sick** | "Reported sick…". Thursday shows *sick*. No approval needed |
-| Log out → **Asta R.** → **Inbox (1)** | "Sick: Jonas P. (B-001) · Thu 29 Oct" + the same as SMS (test mode, below) |
+| Log out → **Roberta** → **Inbox (1)** | "Sick: Jonas P. (B-001) · Thu 29 Oct" + the same as SMS (test mode, below) |
 | Click it | Schedule with **Find cover**: 1 Eglė S. (pair partner), 2 Lukas M. (trained for grill), 3 Rūta K. (branch A, needs Manager A's approval) — each "OK · all rules pass"; Tadas V. / Giedrius N. red R8 (already working). Sodra NP-SD2 due Thu 5 Nov |
-| Do nothing: demo clock **+30 min** | "Automatic: reminder for B-GR Thu 29" (SMS to Asta) |
+| Do nothing: demo clock **+30 min** | "Automatic: reminder for B-GR Thu 29" (SMS to Roberta) |
 | **+30 min** again (09:00) | "Automatic: Offer sent to Eglė S. (B-002)". "While you were away" lists the automatic steps |
 | Log out → **Eglė S.** (a phone-sized window works well) | Offer card "B-GR · Thu 29 · 10:00–22:00 · paid 2× · reply by 11:00", consent text, **Accept / Decline** |
 | **Accept** | "The shift is yours, paid 2×". Thursday shows *B-GR · cover* |
-| Log out → **Asta R.** → the grill on Thursday | Covered by Eglė at 2×; timeline: reported sick → reminder → auto-offer → accepted |
+| Log out → **Roberta** → the grill on Thursday | Covered by Eglė at 2×; timeline: reported sick → reminder → auto-offer → accepted |
 
 **Story 2 — branch C lends Paulius from B**
 
 | Click | You should see |
 |---|---|
 | **Eimantas K.** → Thu 29 → I am sick → Yes | Reported |
-| **Tomas G.** → Find cover on the fryer → **Offer to Rita S.** | Offer sent; the panel stays open |
+| **Povilas** → Find cover on the fryer → **Offer to Rita S.** | Offer sent; the panel stays open |
 | **Rita S.** → **Decline** | "Declined … never counted against you" |
-| **Tomas G.** → Find cover | Rita "declined"; automatic: "No more candidates in branch C … choose someone from another branch". **Ask Manager B to lend** next to Paulius D. |
-| Click it → log out → **Asta R.** | Blue box "Lending requests for your people" → **Approve** |
+| **Povilas** → Find cover | Rita "declined"; automatic: "No more candidates in branch C … choose someone from another branch". **Ask Manager B to lend** next to Paulius D. |
+| Click it → log out → **Roberta** | Blue box "Lending requests for your people" → **Approve** |
 | **Paulius D.** → **Accept** | Thursday: "C-FR · lent · 2×" |
-| **Tomas G.** → Schedule | Fryer row "Paulius D. (lent) B-004" on Thursday at 2× (the hours go on the B → C act in step 5) |
+| **Povilas** → Schedule | Fryer row "Paulius D. (lent) B-004" on Thursday at 2× (the hours go on the B → C act in step 5) |
 
 **Also try:** +6 h with an open shift → "GM told"; Lina (general manager) → Inbox shows the escalation and the **SMS log of everyone** (quiet hours: SMS after 22:00 wait until 08:00 unless it is cover for today/tomorrow).
 
@@ -259,15 +259,15 @@ For the full picture do the two step 4 stories first (Jonas → Eglė, and branc
 
 | Click | You should see |
 |---|---|
-| **Asta R.** → **Month end** (top menu) | October 2026, one line per worker: hours 1×, hours 2×, lent hours, sick days (employer / Sodra), total, average per week. Jonas: 36 h + 1 sick day (employer). Eglė: 24 h + 12 h at 2×. Paulius: 24 h + 12 lent → C |
+| **Roberta** → **Month end** (top menu) | October 2026, one line per worker: hours 1×, hours 2×, lent hours, sick days (employer / Sodra), total, average per week. Jonas: 36 h + 1 sick day (employer). Eglė: 24 h + 12 h at 2×. Paulius: 24 h + 12 lent → C |
 | Below the table | "Sick days · NP-SD2 for Sodra": Jonas, Thu 29, notice due Thu 5 Nov. "Lending between companies": Paulius, 12 h at 2× in C-FR |
 | The Close box | "Can be closed from Sat 31, the last day of the month. Today is Wed 28." The Close button is grey |
 | **Demo clock +1 day** three times | "Clock is now Sat 31 Oct 08:00." The Close button turns green |
-| **Close October 2026** | "October 2026 · Branch B is closed. 4 documents were made and sent to accountant@demo.shiftlex.lt (test mode…)". Badge "Closed 31 Oct · Asta R." |
+| **Close October 2026** | "October 2026 · Branch B is closed. 4 documents were made and sent to accountant@demo.shiftlex.lt (test mode…)". Badge "Closed 31 Oct · Roberta" |
 | **Download** next to "Payroll hours by type (Excel)" | An .xlsx file. It opens in Excel: sheet *Valandos* (hours by type, totals as formulas), *NP-SD2*, *Paskolintos valandos*, *Info*. No money anywhere |
 | **Download** the timesheet, the NP-SD2 list, the lending act | Three PDFs in Lithuanian (žiniaraštis; NP-SD2 pranešimų sąrašas; suteiktų darbo valandų aktas B → C) with signature lines |
 | **Schedule** → move or change an October shift (from 31 Oct on) → back to **Month end** | Amber box "Corrections after closing (1)" with what changed and who did it. The stored documents stay as they were |
-| **Tomas G.** (Manager C) → **Month end** | His own (open) October, and under "Documents from other branches" the lending act B → C. He cannot open branch B's timesheet |
+| **Povilas** (Manager C) → **Month end** | His own (open) October, and under "Documents from other branches" the lending act B → C. He cannot open branch B's timesheet |
 | **Lina** (General manager) → **Inbox** | "October 2026 · Branch B closed". On Month end she can open A, B and C |
 
 Still to come in step 5: requests with PDF, the deadlines list, the document vault.
@@ -366,5 +366,5 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - `lib/rules/rules.test.ts` (19): at least one test per rule, the rolling window, and the demo story (Paulius → Laima red, swap → green).
 - `lib/timesheet.test.ts` (13): (d) the three choices for the missing hours give the right month-end lines; unpaid breaks, the story's October lines (Jonas, Eglė, Paulius), the sick-pay split, leave, night hours, R4, archived workers.
 - `lib/documents.test.ts` (3): the PDFs are real PDFs; the Excel opens with the right sheets, numbers and formulas, and no money.
-- `lib/story.test.ts` (18): leave early end to end (Eglė asks → Asta's card → yes → Jonas's offer at double pay → accepted → two rows, nothing uncovered → month end right; "work them another day" with the reminder and the extra shift; a no with a comment; "nobody takes over" only when the station is still staffed); busy days in the database (Friday to Sunday with one set of numbers, copy from the last busy day, back to normal keeps the rows, another branch's manager is refused; the Monday reminder goes once to each branch manager with a link to next week); archiving with a last working day (later shifts removed, earlier kept, 2-SD deadline, Undo puts all back; another branch's manager and a worker cannot; phone numbers `+3706000NNNN`); the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
-- `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Asta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.
+- `lib/story.test.ts` (18): leave early end to end (Eglė asks → Roberta's card → yes → Jonas's offer at double pay → accepted → two rows, nothing uncovered → month end right; "work them another day" with the reminder and the extra shift; a no with a comment; "nobody takes over" only when the station is still staffed); busy days in the database (Friday to Sunday with one set of numbers, copy from the last busy day, back to normal keeps the rows, another branch's manager is refused; the Monday reminder goes once to each branch manager with a link to next week); archiving with a last working day (later shifts removed, earlier kept, 2-SD deadline, Undo puts all back; another branch's manager and a worker cannot; phone numbers `+3706000NNNN`); the escalation timer (paused in demo mode; on the real date the reminder fires once after 30 min and the automatic offer after 1 h); the clock (a manager switches to the real date and back and the demo clock is remembered; a worker cannot; on the real date a past shift cannot be reported sick); a hand-built week can be published, an empty one cannot; branch A's long / short weeks cover every station once a day; a manager sees only her branch's patterns and cannot change another branch's; story 1 end to end incl. the escalation timeline; story 2 incl. decline, no candidates, approval, lent at 2×; a worker cannot report someone else sick; **October closes**: 4 documents, the Excel opens with the story's hours, a later change is a correction, Manager C reads only the lending act.
+- `lib/security.test.ts` (11): right/wrong password, no access to password hashes, Eglė sees only herself, Roberta only branch B and cannot write to A, nobody can delete, B-019 is automatic, every change is in the audit log.

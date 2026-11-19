@@ -92,7 +92,7 @@ describe('signing up a new restaurant', () => {
         [{ email: 'two words@test.example' }, /real e-mail address/],
         [{ password: 'too short' }, /at least 10 characters/],
         [{ password: OWNER.email.toUpperCase() }, /must not be your e-mail address/],
-        [{ email: 'ASTA@demo.shiftlex.lt' }, /already has an account/],
+        [{ email: 'ROBERTA@demo.shiftlex.lt' }, /already has an account/],
         [{ company: 'x'.repeat(121) }, /company name is too long/],
       ];
       for (const [change, message] of tries) {
@@ -141,9 +141,9 @@ describe('the wall between restaurant groups', () => {
         for (const t of ['groups', 'companies', 'branches', 'stations', 'workers', 'shifts', 'profiles', 'audit_log']) n[t] = await count(q, t);
         return n;
       };
-      const lina = await as(q, 'lina@demo.shiftlex.lt'), asta = await as(q, 'asta@demo.shiftlex.lt'), egle = await as(q, 'egle@demo.shiftlex.lt');
+      const lina = await as(q, 'lina@demo.shiftlex.lt'), roberta = await as(q, 'roberta@demo.shiftlex.lt'), egle = await as(q, 'egle@demo.shiftlex.lt');
       await who(q, lina); const linaBefore = await seen();
-      await who(q, asta); const astaBefore = await seen();
+      await who(q, roberta); const astaBefore = await seen();
       await who(q, egle); const egleBefore = await seen();
 
       await signUp(q);
@@ -151,7 +151,7 @@ describe('the wall between restaurant groups', () => {
       expect(await count(q, 'workers')).toBe(2);                               // the owner sees their own two cooks
 
       await who(q, lina); expect(await seen()).toEqual(linaBefore);
-      await who(q, asta); expect(await seen()).toEqual(astaBefore);
+      await who(q, roberta); expect(await seen()).toEqual(astaBefore);
       await who(q, egle); expect(await seen()).toEqual(egleBefore);
       await who(q, lina);
       expect(await count(q, "v_workers where full_name in ('Petras Naujas', 'Marija Nauja')")).toBe(0);
@@ -165,7 +165,7 @@ describe('the wall between restaurant groups', () => {
       const [demoB] = await q("select id from branches where letter = 'B'");
       const [demoGrill] = await q("select id from stations where branch_id = $1 and code = 'GR'", [demoB.id]);
       const [jonas] = await q("select id from v_workers where code = 'B-001'");
-      const asta = await as(q, 'asta@demo.shiftlex.lt');
+      const roberta = await as(q, 'roberta@demo.shiftlex.lt');
 
       const owner = await signUp(q);
       const mine = await staffTheNewRestaurant(q);
@@ -185,7 +185,7 @@ describe('the wall between restaurant groups', () => {
       expect(await q("update branches set closed_on_holidays = true where id = $1 returning id", [demoB.id])).toHaveLength(0);
       expect((await refused(q, "select report_sick((select id from shifts where worker_id = $1 and kind = 'planned' order by day desc limit 1))", [jonas.id]))).not.toBeNull();
       // the demonstration group → the new restaurant: the manager and even the general manager
-      for (const person of [asta, await as(q, 'lina@demo.shiftlex.lt')]) {
+      for (const person of [roberta, await as(q, 'lina@demo.shiftlex.lt')]) {
         await who(q, person);
         expect((await refused(q, "insert into workers (branch_id, full_name) values ($1, 'X')", [mine.branch]))?.message).toMatch(/row-level security/);
         expect(await q("update workers set phone = '+37060000000' where id = $1 returning id", [mine.petras])).toHaveLength(0);
@@ -203,13 +203,13 @@ describe('the wall between restaurant groups', () => {
       const [shift] = await q("select id from v_shifts where worker_code = 'B-001' and day = '2026-10-29'");   // Jonas, branch B, Thursday
       const noBody = async () => { await who(q, null); return refused(q, 'select report_sick($1)', [shift.id]); };
       expect((await noBody())?.message).toMatch(/Not allowed/);                               // nobody logged in
-      await as(q, 'tomas@demo.shiftlex.lt');                                                   // the manager of branch C, same group
+      await as(q, 'povilas@demo.shiftlex.lt');                                                   // the manager of branch C, same group
       expect((await refused(q, 'select report_sick($1)', [shift.id]))?.message).toMatch(/Not allowed/);
       await as(q, 'egle@demo.shiftlex.lt');                                                    // another worker of branch B
       expect((await refused(q, 'select report_sick($1)', [shift.id]))?.message).toMatch(/Not allowed/);
       await signUp(q);                                                                         // the owner of another group
       expect((await refused(q, 'select report_sick($1)', [shift.id]))?.message).toMatch(/Not allowed/);
-      await as(q, 'asta@demo.shiftlex.lt');                                                    // Jonas's own manager may
+      await as(q, 'roberta@demo.shiftlex.lt');                                                    // Jonas's own manager may
       expect(await q('select report_sick($1) as id', [shift.id])).toHaveLength(1);
     });
   });
@@ -220,7 +220,7 @@ describe('the wall between restaurant groups', () => {
       const [ruta] = await q("select id from v_workers where code = 'A-002'");                 // grill, branch A, same group
       const [grillB] = await q("select st.id from stations st join branches b on b.id = st.branch_id where b.letter = 'B' and st.code = 'GR'");
       const [own] = await q("select id from v_workers where code = 'B-002'");
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       expect((await refused(q, 'insert into shifts (station_id, worker_id, day) values ($1, $2, $3)', [grillB.id, ruta.id, '2026-12-05']))?.message).toMatch(/only by accepting an offer/);
       expect(await q('insert into shifts (station_id, worker_id, day) values ($1, $2, $3) returning id', [grillB.id, own.id, '2026-12-05'])).toHaveLength(1);
     });
@@ -235,14 +235,14 @@ describe('the wall between restaurant groups', () => {
       // Jonas (demo branch B, grill) reports sick for Thursday 29 Oct
       await as(q, 'b-001@demo.shiftlex.lt');
       const [{ id: open }] = await q("select report_sick((select id from v_shifts where worker_code = 'B-001' and day = '2026-10-29')) as id");
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       const others = await q('select full_name, branch from other_branch_candidates($1)', [open]);
       expect(others.length).toBeGreaterThan(0);
       expect(others.every((w) => ['A', 'C'].includes(w.branch))).toBe(true);
       expect(others.map((w) => w.full_name)).not.toContain('Petras Naujas');
       const [cover] = await q('select id from covers where open_shift_id = $1', [open]);
       expect((await rankCandidates(q, cover.id)).map((c) => c.full_name)).not.toContain('Petras Naujas');
-      // shift times: Asta and Lina get nothing about Petras; his own general manager does
+      // shift times: Roberta and Lina get nothing about Petras; his own general manager does
       const times = (w: string) => q('select day from candidate_shifts($1::uuid[], $2, $3)', [[w], '2026-10-22', '2026-11-05']);
       expect(await times(mine.petras)).toHaveLength(0);
       await who(q, lina); expect(await times(mine.petras)).toHaveLength(0);
@@ -267,7 +267,7 @@ describe('the wall between restaurant groups', () => {
       await signUp(q);
       expect(await q('update settings set demo_now = now() returning id')).toHaveLength(0);
       expect((await q('select in_demo_group() as demo'))[0].demo).toBe(false);
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       expect(await q('update settings set demo_saved = demo_saved returning id')).toHaveLength(1);
     });
   });
@@ -302,7 +302,7 @@ describe('a group grows: the general manager adds a restaurant', () => {
       expect((await refused(q, "select add_branch('X', '')"))?.code).toBe('SL001');           // a name of one letter
       await who(q, lina);
       expect(await count(q, 'branches')).toBe(demoBranches);                                  // Lina's group did not grow
-      await as(q, 'asta@demo.shiftlex.lt');
+      await as(q, 'roberta@demo.shiftlex.lt');
       const error = await refused(q, "select add_branch('Ne mano', '')");
       expect(error?.code).toBe('SL001');
       expect(error?.message).toMatch(/Only the general manager/);
