@@ -138,7 +138,8 @@ describe('the wall between restaurant groups', () => {
     await undone(async (q) => {
       const seen = async () => {
         const n: Record<string, number> = {};
-        for (const t of ['groups', 'companies', 'branches', 'stations', 'workers', 'shifts', 'profiles', 'audit_log']) n[t] = await count(q, t);
+        // (log-ins are left out of the log count: other test files log in as demo people at the same moment)
+        for (const t of ['groups', 'companies', 'branches', 'stations', 'workers', 'shifts', 'profiles', "audit_log where action <> 'login'"]) n[t] = await count(q, t);
         return n;
       };
       const lina = await as(q, 'lina@demo.shiftlex.lt'), roberta = await as(q, 'roberta@demo.shiftlex.lt'), egle = await as(q, 'egle@demo.shiftlex.lt');

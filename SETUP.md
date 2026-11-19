@@ -128,7 +128,7 @@ e-mail address of a login is not checked by a message to it.
 
 | Click | You should see |
 |---|---|
-| Eglė S. (Worker) | "My week": her 3 shifts Fri–Sun, nothing about anyone else |
+| Eglė S. (Worker) | "My week": 50 h this week — Mon 26, Tue 27, Fri 30, Sat 31 and Sun 1 Nov (double pay, a public holiday), nothing about anyone else |
 | Roberta (Manager B) | Branch B schedule, 9 stations, 18 workers, "All shifts covered" |
 | Jovita (Manager A) | Branch A (Molas Grill LT) schedule only (even typing `?branch=B` in the address shows A) |
 | Lina (General manager) | All branches: 3 cards, all covered; tabs A/B/C on the schedule |
@@ -141,10 +141,10 @@ e-mail address of a login is not checked by a message to it.
 |---|---|
 | Roberta → **Schedule** | Week 44, green "Published 19 Oct" badge, no buttons (a published week is locked) |
 | **Week 45 →** | "Not generated", empty grid |
-| **Generate from patterns** | "Week 45 generated from the work patterns: 63 new shifts" (9 stations × 7 days). Jonas Mon–Wed, Eglė Thu–Sun (Thursday moved), Mon 2 Nov shows 2× (holiday) |
+| **Generate from patterns** | "Week 45 generated from the work patterns: 63 new shifts" (9 stations × 7 days). Jonas has his long week (Mon, Tue, Fri, Sat, Sun), Eglė her short one (Wed, Thu); Mon 2 Nov shows 2× (holiday) |
 | **Publish week 45** | Green "Published …" badge; the message says it is less than 7 days ahead (Art. 115(2)) |
 | **Staff** → Add a worker "Marta K.", station "No station (reserve)" | "Added Marta K. with code B-019"; on the schedule she is under "Not on a station yet" |
-| Add another with station Grill, pattern "4/3 rotation · first half", start week 1 | "Added … Generate the next week to give them shifts." She now works the same days as Jonas |
+| Add another with station Grill, pattern "Long / short week", the same place in the pattern as Jonas | "Added … Generate the next week to give them shifts." She now works the same days as Jonas |
 | Svetlana P. in the list | Red badge "permit 2026-11-05 · … d left" (non-EU, under 1 month) |
 | **Archive** next to Marta K. | A dialog: "Archive Marta K. B-019?", **Last working day** (today), three points in plain words (later shifts are removed · Sodra gets a 2-SD notice · past hours stay and the code is never used again), **Cancel** / **Yes, archive Marta K.** |
 | **Yes, archive Marta K.** | A green bar "Marta K. archived · last day … · **Undo**" for 10 seconds (× closes it). Under the table: **Show archived (1)** → Marta with her last day and "Tell Sodra the job has ended (2-SD notice) by …" + **Mark as sent** |
@@ -157,19 +157,21 @@ Afterwards run `npm run db:reset` to get the clean demo back.
 
 A **work pattern** is a cycle of 1–6 weeks; each day is a rest day or a shift with its own times. Every worker gets a
 pattern and the week of the cycle they start in — a pair shares one pattern, one person in week 1, the partner in week 2.
-Branch A uses **Long / short week** (week 1 Mon, Tue, Fri, Sat, Sun; week 2 Wed, Thu; 10:00–22:00); B and C keep the 4/3 rotation.
+All three restaurants of the demo use **Long / short week** (week 1 Mon, Tue, Fri, Sat, Sun; week 2 Wed, Thu; 10:00–22:00) with
+unpaid breaks of 1 h over 5 h and 2 h over 10 h, so a 12-hour shift counts 10 hours. Restaurant A is closed on public
+holidays; B and C are open and pay double. (Since 20 Nov 2026; before that B and C used a "4/3 rotation", which is kept, archived.)
 
 | Click | You should see |
 |---|---|
-| **Jovita** → **Patterns** (top menu) | Branch settings (unpaid breaks, closed on public holidays), "Long / short week" with 18 workers, and 7 examples to copy |
-| Look at "Long / short week" | Red **R2** "60 h planned in 7 days" — 5 × 12 h with no unpaid break is over the 52 h limit |
-| Unpaid breaks → "1 h unpaid over 5 h, 2 h over 10 h" → **Save** | Week 1 becomes 50 h, week 2 20 h: "✓ Legal for one person following it" |
+| **Jovita** → **Patterns** (top menu) | Branch settings (unpaid breaks "1 h unpaid over 5 h, 2 h over 10 h", closed on public holidays ticked), "Long / short week" with 18 workers, and 7 examples to copy |
+| Look at "Long / short week" | Week 1 is 50 h, week 2 20 h: "✓ Legal for one person following it" |
+| Unpaid breaks → "No unpaid breaks" → **Save** | Red **R2** "60 h planned in 7 days" — 5 × 12 h with no unpaid break is over the 52 h limit. Choose "1 h unpaid over 5 h, 2 h over 10 h" again and **Save**: legal again |
 | **Copy to Molas Grill LT** under an example → **Edit** it → change a day → **Save pattern** | The copy is checked at once (e.g. 08:00–23:00 → R1 13 h shift, R6 only 10 h rest) |
 | **Archive** "Long / short week" | Refused: "18 worker(s) still follow this pattern" (archive the copy instead: it works) |
 | **Staff** | Each worker shows "Long / short week · starts week 1/2"; **Change** has station, pattern and start week |
-| **Schedule** → **Week 45 →** → **Generate week 45** | 63 shifts, "10 h after break" in each cell, Mon 2 Nov at 2× |
-| The red list | R2 for the week-2 people: 56 h from Fri 30 Oct to Thu 5 Nov. Week 44 was made with the old rotation and without breaks; the check looks across the weeks, so the change-over is caught |
-| Click a **rest** cell | "Add a shift by hand". 10:00–22:00 for a week-1 person is refused (R2 60 h); 10:00–12:00 is added ("All rules pass") |
+| **Schedule** → **Week 45 →** → **Generate week 45** | 54 shifts (9 stations × 6 days), "10 h after break" in each cell. Mon 2 Nov says "closed · holiday" and has nobody |
+| The warnings | "✓ No warnings this week". The check also looks across the weeks: Fri 30 Oct to Thu 5 Nov is 50 h for the people who go from a long week into a short one |
+| Click a **day off** cell | "Add a shift by hand". 10:00–22:00 for a person in the long week is refused (R2, more than 52 h in 7 days); 10:00–12:00 is added ("All rules pass") |
 | Click a shift | "Change a shift": **Save new times** (checked again), **Make it a leave day**, **Remove this shift** (kept in the history) — or move it to someone |
 | Remove one | "Too few people planned … Grill A-GR (needs 1): Tue 3 0/1" |
 | Click a **leave** cell | "Take the leave away (back to a rest day)" |
@@ -198,15 +200,15 @@ Do this in **demo mode** (Schedule → *Switch to demo mode*: pretend today is W
 
 | Click | You should see |
 |---|---|
-| **Eglė S.** → **Requests** → **Leave early or come late** → Friday 30, "I need to leave at" 17:00, "Don’t pay me for them" | The summary "You’ll work 10:00–17:00 on Friday, 7 hours instead of 12. The last 5 hours need someone else — your manager will arrange it. You don’t need to find anyone." |
+| **Eglė S.** → **Requests** → **Leave early or come late** → Friday 30, "I need to leave at" 17:00, "Don’t pay me for them" | The summary "You’ll work 10:00–17:00 on Friday, 6 hours instead of 10. The last 5 hours need someone else — your manager will arrange it. You don’t need to find anyone." |
 | **Send request** | "Sent to Roberta. You’ll get an answer here." Friday shows "You asked to leave at 17:00 · waiting for an answer" |
-| **Roberta** → **Schedule** → the **Requests** panel | "Eglė wants to leave at 17:00 on Fri 30 Oct. They chose: don’t pay the missing 5 hours. Jonas can take 17:00–22:00 (their rest day, so double pay)." with **Approve — Jonas takes over**, **Approve — nobody takes over** (grey: the grill would be empty), **Say no**, and under it in grey "Why Jonas? Works at the grill too, free that evening, and within the law’s hours." |
+| **Roberta** → **Schedule** → the **Requests** panel | "Eglė wants to leave at 17:00 on Fri 30 Oct. They chose: don’t pay the missing 4 hours. Jonas can take 17:00–22:00 (their rest day, so double pay)." with **Approve — Jonas takes over**, **Approve — nobody takes over** (grey: the grill would be empty), **Say no**, and under it in grey "Why Jonas? Works at the grill too, free that evening, and within the law’s hours." |
 | **Approve — Jonas takes over** | "Done. Eglė leaves at 17:00, Jonas takes over. Both have been told." On the grid the grill gets a **Shared shift** row: Friday's cell is split "Eglė 10–17 | 17–22 nobody yet" |
 | **Jonas P.** → the offer card | "Can you do Friday 17:00–22:00 at the grill? 5 hours. It’s your rest day, so double pay." **Accept / Decline**, "No reason needed." |
-| **Accept** | Jonas's Friday: "17:00–22:00 · 5 h · double pay · you take over from Eglė". Eglė's Friday: "10:00–17:00 · 7 h · you leave early, Jonas takes over at 17:00" |
+| **Accept** | Jonas's Friday: "17:00–22:00 · 5 h · double pay · you take over from Eglė". Eglė's Friday: "10:00–17:00 · 6 h · you leave early, Jonas takes over at 17:00" |
 | **Roberta** → **Schedule** | The Friday grill cell: left "Eglė 10–17", right "Jonas 17–22 · 2×"; Eglė's row "10–17 · leaves early", Jonas's row "17–22 · takes over" |
-| **Month end** → October | Eglė: Missing hours "5 unpaid"; Jonas: 5 double-pay hours. Nobody had to do anything |
-| The same with "I’ll work them another day this month" | Both get the Inbox message "… still owes 5 hours this month — pick a day."; the manager's opens a small form that adds the extra shift |
+| **Month end** → October | Eglė: Missing hours "4 unpaid" (10 paid hours became 6: the shorter shift has a 1-hour break, not 2); Jonas: 5 double-pay hours. Nobody had to do anything |
+| The same with "I’ll work them another day this month" | Both get the Inbox message "… still owes 4 hours this month — pick a day."; the manager's opens a small form that adds the extra shift |
 
 Afterwards **Switch to real time**. (In the demo data the first suggestion is Jonas, the other grill worker; Lukas works his own station that Friday.)
 
@@ -214,11 +216,11 @@ Afterwards **Switch to real time**. (In the demo data the first suggestion is Jo
 
 | Click | You should see |
 |---|---|
-| Roberta → **Schedule** (week 44) | Green line "✓ Every worker passes R1–R8 and R10–R12 this week" |
-| Click **Paulius D.'s Friday 30** cell | Panel "Move a shift · Paulius D. · Fri 30". Every worker is listed with the result of the rules check, same station first |
-| Look at **Laima V.** | Red **R2** "60 h planned in 7 days (Sat 24 – Fri 30), limit 52 h (Art. 115(3))" — and no Move button |
-| Jonas P. | Red R2 too (he already has Mon–Thu). Had he reported sick (step 4), he would show "sick or on leave — not offered" |
-| Type a reason, click **Swap: Paulius D. works Laima V.'s Wed 28** | "Swap saved … All rules pass" + amber R12 warning (Wednesday is today: 0 working days' notice, needs the worker's agreement). The grid stays green; Laima works Fri, Paulius Wed |
+| Roberta → **Schedule** (week 44) | Green line "✓ No warnings this week — the schedule follows all rules." |
+| Click **Laima V.'s Thursday 29** cell | Panel "Change a shift · Laima V. · Thu 29 · 10:00–22:00 B-FR", and under "Or move it to someone else" every worker with the result of the rules check, same station first |
+| Look at **Paulius D.** | Red: "Too many hours in 7 days. 60 hours planned from Mon 26 to Sun 1 Nov. The limit is 52. Rule R2 · Labour Code Art. 115(3)" — and no Move button (he is in his long week) |
+| Jonas P. | Red: "Two shifts at the same time … Already working at that time on Thu 29" (R8). Had he reported sick (step 4), he would show "sick or on leave — not offered" |
+| Type a reason, click **Swap: Laima V. works Paulius D.’s Fri 30** | "Swap saved … All rules pass" + the amber short-notice warning (R12: Thursday is 1 working day away, so the worker has to agree). The grid stays green; Paulius works Thu, Laima Fri |
 | Week 45 → Generate → Publish | Amber "Warnings this week · R12 … announced 1 days ahead, at least 7" |
 
 `npm run db:reset` afterwards to start the demo again.
@@ -233,7 +235,7 @@ Afterwards **Switch to real time**. (In the demo data the first suggestion is Jo
 |---|---|
 | Log in as **Jonas P.** (story workers, bottom of the login page) → Thu 29 → **I am sick** → **Yes, I am sick** | "Reported sick…". Thursday shows *sick*. No approval needed |
 | Log out → **Roberta** → **Inbox (1)** | "Sick: Jonas P. (B-001) · Thu 29 Oct" + the same as SMS (test mode, below) |
-| Click it | Schedule with **Find cover**: 1 Eglė S. (pair partner), 2 Lukas M. (trained for grill), 3 Rūta K. (branch A, needs Manager A's approval) — each "OK · all rules pass"; Tadas V. / Giedrius N. red R8 (already working). Sodra NP-SD2 due Thu 5 Nov |
+| Click it | Schedule with **Find cover**: 1 Eglė S. (pair partner), 2 Lukas M. (trained for grill), then the grill cooks of restaurants A and C who are off on Thursday (they need their own manager's approval) — each "OK · all rules pass"; the two who work that Thursday are red (R8, already working). Sodra NP-SD2 due Thu 5 Nov |
 | Do nothing: demo clock **+30 min** | "Automatic: reminder for B-GR Thu 29" (SMS to Roberta) |
 | **+30 min** again (09:00) | "Automatic: Offer sent to Eglė S. (B-002)". "While you were away" lists the automatic steps |
 | Log out → **Eglė S.** (a phone-sized window works well) | Offer card "B-GR · Thu 29 · 10:00–22:00 · paid 2× · reply by 11:00", consent text, **Accept / Decline** |
@@ -260,8 +262,8 @@ For the full picture do the two step 4 stories first (Jonas → Eglė, and branc
 
 | Click | You should see |
 |---|---|
-| **Roberta** → **Month end** (top menu) | October 2026, one line per worker: hours 1×, hours 2×, lent hours, sick days (employer / Sodra), total, average per week. Jonas: 36 h + 1 sick day (employer). Eglė: 24 h + 12 h at 2×. Paulius: 24 h + 12 lent → C |
-| Below the table | "Sick days · NP-SD2 for Sodra": Jonas, Thu 29, notice due Thu 5 Nov. "Lending between companies": Paulius, 12 h at 2× in C-FR |
+| **Roberta** → **Month end** (top menu) | October 2026, one line per worker: hours 1×, hours 2×, lent hours, sick days (employer / Sodra), total, average per week. Jonas: 10 h + 1 sick day (employer). Eglė: 40 h + 10 h at 2×. Paulius: 40 h + 10 lent → C |
+| Below the table | "Sick days · NP-SD2 for Sodra": Jonas, Thu 29, notice due Thu 5 Nov. "Lending between companies": Paulius, 10 h at 2× in C-FR |
 | The Close box | "Can be closed from Sat 31, the last day of the month. Today is Wed 28." The Close button is grey |
 | **Demo clock +1 day** three times | "Clock is now Sat 31 Oct 08:00." The Close button turns green |
 | **Close October 2026** | "October 2026 · Branch B is closed. 4 documents were made and sent to accountant@demo.shiftlex.lt (test mode…)". Badge "Closed 31 Oct · Roberta" |
@@ -323,7 +325,7 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - Database (migration `20261115100000_patterns`): table `patterns` (name, 1–6 weeks, 7 × weeks days each `null` or `{start, end}`, an anchor Monday; `branch_id` null = shared example). Workers get `pattern_id` + `pattern_week` (start week). Stations get `headcount` (people needed a day). Branches get `break_rule` (unpaid breaks) and `closed_on_holidays`. Shifts get `break_minutes` and the kind `cancelled` (a removed shift stays in the history, hidden from the schedule).
 - Row-level security: a manager reads the shared examples and their own branch's patterns and can only add or change their own branch's; the general manager all.
 - Breaks are not working time (Art. 122(1)): hours, the rules engine and the timesheet count `end − start − break`. Night hours (22–06) are a part of the total, listed for the 1.5× pay (R11 is a warning).
-- 7 shared examples: 4/3 rotation (two halves), Long / short week, a 2-week kitchen cycle with Friday and Saturday times of their own, weekend part-time, 1 day on / 1 day off, Monday–Friday 08–17.
+- 7 shared examples (the demo restaurants all use "Long / short week"): 4/3 rotation (two halves), Long / short week, a 2-week kitchen cycle with Friday and Saturday times of their own, weekend part-time, 1 day on / 1 day off, Monday–Friday 08–17.
 - Found with a real restaurant's schedule (Excel, not imported): 12 h shifts on a long week are 60 h without breaks (R2), 50 h with them; and a 7-day window that crosses two calendar weeks can reach 54.5 h although each calendar week is legal — why the check uses rolling windows.
 
 **Real date or demo mode (16 Nov 2026)**
