@@ -63,9 +63,9 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
         <div className="text-[13px] font-medium text-[#4B5A53]">{branch.name} · {active.length} active · codes are given automatically and never reused</div>
         <div className="mb-5 flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Staff &amp; stations</h1><Help topic="staff" /></div>
-        {s.role === 'gm' && (
+        {s.role === 'gm' && s.branches.length > 1 && (
           <div className="mb-4 flex w-fit gap-1.5 rounded-lg bg-[#EEF1EF] p-1">
-            {['A', 'B', 'C'].map((l) => <a key={l} href={`/staff?branch=${l}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
+            {s.branches.map(({ letter: l }) => <a key={l} href={`/staff?branch=${l}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
           </div>
         )}
         {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}

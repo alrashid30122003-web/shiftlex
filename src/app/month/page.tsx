@@ -47,9 +47,9 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
         {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          {s.role === 'gm' && (
+          {s.role === 'gm' && s.branches.length > 1 && (
             <div className="flex w-fit gap-1.5 rounded-lg bg-[#EEF1EF] p-1">
-              {['A', 'B', 'C'].map((l) => <a key={l} href={`/month?branch=${l}&month=${m.month}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
+              {s.branches.map(({ letter: l }) => <a key={l} href={`/month?branch=${l}&month=${m.month}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
             </div>
           )}
           <div className="flex gap-1.5 text-sm font-semibold">
@@ -130,7 +130,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
         <section className={`mt-5 rounded-xl bg-white p-4 ${m.closed ? 'border border-[#DCE3DF]' : 'border-[1.5px] border-[#0B6B5E]'}`}>
           {m.closed ? (
             <>
-              <h2 className="font-bold">Documents · sent to {m.closed.sent_to}</h2>
+              <h2 className="font-bold">{m.closed.sent_to.includes('@') ? `Documents · sent to ${m.closed.sent_to}` : 'Documents · kept here (no accountant address set yet)'}</h2>
               <p className="text-xs text-[#4B5A53]">Email is in test mode: the sending is recorded, nothing is really emailed. The files are stored and can be downloaded any time.</p>
               <ul className="mt-2 divide-y divide-[#EEF1EF] text-sm">
                 {m.documents.map((d) => (
@@ -150,7 +150,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
                 {!canClose && <div className="mt-1 font-semibold text-[#7A4B00]">Can be closed from {dayLabel(m.to)}, the last day of the month. Today is {dayLabel(m.today)}.</div>}
               </div>
               <span className="flex items-center gap-2">
-                {demo && !canClose && <button formAction={nextDay} className="rounded-lg border border-dashed border-[#C9D3CE] px-3 py-2 text-xs font-semibold">Demo clock +1 day</button>}
+                {demo && s.demoGroup && !canClose && <button formAction={nextDay} className="rounded-lg border border-dashed border-[#C9D3CE] px-3 py-2 text-xs font-semibold">Demo clock +1 day</button>}
                 <button disabled={!canClose} className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Close {monthLabel(m.month)}</button>
               </span>
             </form>

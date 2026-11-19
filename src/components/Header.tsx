@@ -5,7 +5,7 @@ import { asUser } from '@/lib/db';
 const links: Record<Session['role'], { href: string; label: string }[]> = {
   worker: [{ href: '/me', label: 'My week' }],
   manager: [{ href: '/schedule', label: 'Schedule' }, { href: '/staff', label: 'Staff' }, { href: '/patterns', label: 'Patterns' }, { href: '/month', label: 'Month end' }],
-  gm: [{ href: '/branches', label: 'All branches' }, { href: '/schedule?branch=B', label: 'Schedule' }, { href: '/staff?branch=B', label: 'Staff' }, { href: '/patterns?branch=B', label: 'Patterns' }, { href: '/month?branch=B', label: 'Month end' }],
+  gm: [{ href: '/branches', label: 'All branches' }, { href: '/schedule', label: 'Schedule' }, { href: '/staff', label: 'Staff' }, { href: '/patterns', label: 'Patterns' }, { href: '/month', label: 'Month end' }],
 };
 
 export async function Header({ session, current }: { session: Session; current: string }) {

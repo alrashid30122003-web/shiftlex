@@ -37,6 +37,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {error && <p className="mb-3 rounded-lg bg-[#FDECE8] px-3 py-2 text-sm text-[#8F2414]">{error}</p>}
         <button className="w-full rounded-lg bg-[#0B6B5E] py-3 text-sm font-semibold text-white">Log in</button>
       </form>
+      <p className="mt-4 text-sm">New here? <Link href="/signup" className="font-semibold text-[#0B6B5E] hover:underline">Sign up your restaurant</Link></p>
       <h2 className="mt-7 text-xs font-bold uppercase tracking-wide text-[#4B5A53]">Demo accounts · password demo-demo</h2>
       <div className="mt-2.5 flex flex-col gap-2">
         {demo.map((d) => (

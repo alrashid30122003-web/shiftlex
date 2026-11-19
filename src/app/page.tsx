@@ -18,7 +18,7 @@ const roles = [
 
 export default async function Home() {
   const s = await getSession();
-  const start = s ? { href: homeFor(s.role), label: 'Open my workspace' } : { href: '/login', label: 'Try the demo' };
+  const start = s ? { href: homeFor(s), label: 'Open my workspace' } : { href: '/login', label: 'Try the demo' };
 
   return (
     <>
@@ -28,6 +28,7 @@ export default async function Home() {
         <p className="mt-4 max-w-[600px] text-lg text-[#4B5A53]">One website for the whole team: managers plan on a computer, staff check shifts on their phone.</p>
         <div className="mt-7 flex flex-wrap gap-3">
           <Link href={start.href} className="rounded-lg bg-[#0B6B5E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#0A5449]">{start.label}</Link>
+          {!s && <Link href="/signup" className="rounded-lg border-[1.5px] border-[#0B6B5E] bg-white px-5 py-3 text-sm font-semibold text-[#0B6B5E] hover:bg-[#E2F2EE]">Sign up your restaurant</Link>}
           <Link href="/rules" className="rounded-lg border border-[#C9D3CE] bg-white px-5 py-3 text-sm font-semibold hover:border-[#0B6B5E]">The rules</Link>
         </div>
 

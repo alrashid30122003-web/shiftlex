@@ -43,9 +43,9 @@ export async function loadMonth(q: Query, letter: string, month: string) {
                              where (branch_id = $1 or other_branch_id = $1) and month = $2 order by created_at, filename`, [branch.id, from]);
   const corrections = await q('select id, at, actor, what from corrections where branch_id = $1 and month = $2 order by id', [branch.id, from]);
   const [clock] = await q(`select app_today()::text as today, to_char(app_now() at time zone 'Europe/Vilnius', 'YYYY-MM-DD HH24:MI') as now,
-                                  (select accountant_email from settings) as accountant`);
+                                  (select accountant_email from groups where id = my_group()) as accountant`);
   return { branch, month, from, to, rows, sum: totals(rows), sick, lentOut, lentIn, closed, documents, corrections,
-    today: clock.today as string, now: clock.now as string, accountant: clock.accountant as string };
+    today: clock.today as string, now: clock.now as string, accountant: (clock.accountant ?? null) as string | null };
 }
 
 // Close the month for one branch. Allowed from the last day of the month, once.
@@ -72,14 +72,15 @@ export async function closeMonth(q: Query, actor: { userId: string; name: string
   }
 
   await q(`insert into month_closes (branch_id, month, closed_at, closed_by, sent_to, totals) values ($1, $2, app_now(), $3, $4, $5::jsonb)`,
-    [m.branch.id, m.from, actor.userId, m.accountant, JSON.stringify({ closedBy: actor.name, sum: m.sum, rows: m.rows })]);
+    [m.branch.id, m.from, actor.userId, m.accountant ?? 'no accountant address set', JSON.stringify({ closedBy: actor.name, sum: m.sum, rows: m.rows })]);
   for (const f of files) {
     await q(`insert into documents (branch_id, other_branch_id, kind, title, filename, mime, content, month, created_at, created_by)
              values ($1, $2, $3, $4, $5, $6, $7, $8, app_now(), $9)`,
       [m.branch.id, f.other ?? null, f.kind, f.title, f.filename, f.mime, Buffer.from(f.content), m.from, actor.userId]);
   }
-  for (const g of await q('select gm_users() as id')) {
-    await q('select notify($1, null, $2, $3, $4, false, false)', [g.id, `${label} closed`, `${files.length} documents went to the accountant (${m.accountant}).`, `/month?branch=${letter}&month=${month}`]);
+  for (const g of await q('select gm_users($1) as id', [m.branch.id])) {
+    await q('select notify($1, null, $2, $3, $4, false, false)', [g.id, `${label} closed`, m.accountant ? `${files.length} documents went to the accountant (${m.accountant}).` : `${files.length} documents were made and are kept in ShiftLex.`, `/month?branch=${letter}&month=${month}`]);
   }
+  if (!m.accountant) return `${label} is closed. ${files.length} documents were made and are kept here. No accountant address is set yet, so nothing was sent.`;
   return `${label} is closed. ${files.length} documents were made and sent to ${m.accountant} (test mode: recorded, not really emailed).`;
 }

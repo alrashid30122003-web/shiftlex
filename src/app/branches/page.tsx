@@ -5,6 +5,7 @@ import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
 import { Help } from '@/components/Help';
 import { Guide } from '@/components/Guide';
+import { addRestaurant } from './actions';
 import { W, plain } from '@/lib/words';
 import { getClock } from '@/lib/clock';
 import { dayLabel, isoWeek, mondayOf, weekDays } from '@/lib/dates';
@@ -12,9 +13,11 @@ import { dayLabel, isoWeek, mondayOf, weekDays } from '@/lib/dates';
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 const daysLeft = (d: string, today: string) => Math.round((Date.parse(d) - Date.parse(today)) / 86400000);
 
-// General manager only: all three branches side by side, what needs attention, and what happened lately.
-export default async function Branches() {
+// General manager only: the restaurants of their own group side by side, what needs attention, what happened lately,
+// and a small form to add another restaurant to the group.
+export default async function Branches({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   const s = await requireRole('gm');
+  const { msg } = await searchParams;
   const data = await asUser(s.userId, async (q) => { const clock = await getClock(q); const week = weekDays(mondayOf(clock.today)); return {
     today: clock.today, clock, week,
     branches: await q('select b.id, b.letter, b.name, c.name as company from branches b join companies c on c.id = b.company_id order by b.letter'),
@@ -41,9 +44,10 @@ export default async function Branches() {
       <Header session={s} current="/branches" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
         <Guide role="gm" />
-        <div className="text-[13px] font-medium text-[#4B5A53]">Restaurant group · week {isoWeek(week[0])} · each branch is its own company · {clock.demo ? 'demo clock' : 'today'} {clock.label}</div>
+        <div className="text-[13px] font-medium text-[#4B5A53]">{s.groupName} · week {isoWeek(week[0])} · {clock.demo ? 'demo clock' : 'today'} {clock.label}</div>
         <div className="mb-5 flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">All branches</h1><Help topic="branches" /></div>
 
+        {msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{msg}</p>}
         <div className="grid gap-3 sm:grid-cols-3">
           {branches.map((b) => {
             const sh = shifts.filter((x) => x.branch === b.letter);
@@ -105,6 +109,17 @@ export default async function Branches() {
             </ol>
           </section>
         </div>
+        <details className="mt-6 rounded-xl border border-[#DCE3DF] bg-white p-4">
+          <summary className="cursor-pointer font-bold">+ Add a restaurant</summary>
+          <form action={addRestaurant} className="mt-3 flex flex-wrap items-end gap-3 text-sm">
+            <label className="flex flex-col gap-1"><span className="font-semibold">Name of the restaurant</span>
+              <input name="restaurant" required minLength={2} maxLength={80} className="w-64 rounded-lg border border-[#C9D3CE] px-3 py-2" /></label>
+            <label className="flex flex-col gap-1"><span className="font-semibold">Company <span className="font-normal text-[#4B5A53]">(empty = the same company as the first restaurant)</span></span>
+              <input name="company" maxLength={120} className="w-64 rounded-lg border border-[#C9D3CE] px-3 py-2" /></label>
+            <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 font-semibold text-white hover:bg-[#0A5449]">Add restaurant</button>
+          </form>
+          <p className="mt-2 text-xs text-[#4B5A53]">It gets the next letter (B, C …). Then you add its stations and workers on the Staff page. A restaurant cannot be removed again.</p>
+        </details>
         <p className="mt-4 text-xs text-[#4B5A53]">Only you, the general manager, can see this page.</p>
       </main>
     </>

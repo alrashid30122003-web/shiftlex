@@ -19,6 +19,7 @@ import { busyDays, daysInRange, groupBusy, lastBusyDay, need, needsSummary, rang
 import { LEAVE_COLUMNS, approvedLeaves, owesText, splitOf, uncovered, uncoveredLabel, waitingCards, type LeaveRow } from '@/lib/leave';
 import { monthEnd } from '@/lib/timesheet';
 import { checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
+import { FirstSteps } from '@/components/FirstSteps';
 import { addShift, answerLending, copyBusy, generateWeek, makeUp, moveClock, publishWeek, removeBusy, saveBusy, setClockMode } from './actions';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
@@ -56,6 +57,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     return {
       clock, monday, days, branch,
       stations: await q<Station>('select id, code, name, sort, headcount from stations where branch_id = $1', [branch.id]),
+      patternCount: (await q<{ n: number }>('select count(*)::int as n from patterns where branch_id = $1 and not archived', [branch.id]))[0].n,
       workers: await q<Worker>("select id, code, full_name, station_id, pattern, pattern_week from v_workers where branch_id = $1 and status = 'active'", [branch.id]),
       shifts: await q<Shift>('select * from v_shifts where branch = $1 and day between $2 and $3', [letter, days[0], days[6]]),
       // for the rules engine: this branch's workers a week before and after too (rolling 7-day windows cross weeks)
@@ -80,7 +82,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, workers: own, shifts, checkShifts, week, approvals, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
+  const { clock, monday, days, branch, stations, patternCount, workers: own, shifts, checkShifts, week, approvals, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
   const today = clock.today;
   // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
@@ -130,6 +132,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       <Header session={s} current="/schedule" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
         <Guide role={s.role === 'gm' ? 'gm' : 'manager'} />
+        <FirstSteps letter={letter} stations={stations.length} patterns={patternCount} workers={own.length} planned={shifts.length > 0} />
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="text-[13px] font-medium text-[#4B5A53]">Week {isoWeek(monday)} · {weekRange(monday)} · {branch.name} · {branch.company}</div>
@@ -147,6 +150,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
 
         {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
+        {!s.demoGroup ? (
+          <p className="mb-4 rounded-lg border border-dashed border-[#C9D3CE] bg-white px-3 py-2 text-sm">
+            {clock.demo
+              ? <><b>Demonstration mode.</b> This copy of ShiftLex pretends today is {longDay(today)}.</>
+              : <><b>Today: {clock.label.replace(/ \d\d:\d\d$/, '')}.</b>{timerEnabled() ? ' Reminders after a sick report are sent by themselves.' : ''}</>}
+          </p>
+        ) : (
         <form className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[#C9D3CE] bg-white px-3 py-2 text-sm">
           <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
           {clock.demo ? (
@@ -169,6 +179,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </>
           )}
         </form>
+        )}
 
         <form id="requests" className={`mb-4 rounded-lg px-4 py-2.5 text-sm ${leaveCards.length + approvals.length ? 'border-[1.5px] border-[#1F4489] bg-[#F3F7FE]' : 'border border-[#DCE3DF] bg-white'}`}>
           <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
@@ -214,9 +225,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {cover && <CoverPanel {...cover} letter={letter} monday={monday} />}
 
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          {s.role === 'gm' && (
+          {s.role === 'gm' && s.branches.length > 1 && (
             <div className="flex w-fit gap-1.5 rounded-lg bg-[#EEF1EF] p-1">
-              {['A', 'B', 'C'].map((l) => <a key={l} href={`/schedule?branch=${l}&week=${monday}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
+              {s.branches.map(({ letter: l }) => <a key={l} href={`/schedule?branch=${l}&week=${monday}`} className={`rounded-md px-4 py-2 text-sm font-semibold ${l === letter ? 'bg-[#15201B] text-white' : ''}`}>Branch {l}</a>)}
             </div>
           )}
           <div className="flex gap-1.5 text-sm font-semibold">

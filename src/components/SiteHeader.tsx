@@ -24,7 +24,7 @@ export function SiteHeader({ session, current }: { session: Session | null; curr
           {link('/', 'Home')}
           {link('/rules', 'The rules')}
         </nav>
-        <Link href={session ? homeFor(session.role) : '/login'} className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A5449]">
+        <Link href={session ? homeFor(session) : '/login'} className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A5449]">
           {session ? 'Open my workspace' : 'Log in'}
         </Link>
       </div>

@@ -145,7 +145,7 @@ export async function sendNextOffer(q: Query, coverId: string, actor: Actor): Pr
   if (next) return sendOffer(q, coverId, next.id, actor, actor.userId === SYSTEM_USER);
   const text = `No more candidates in branch ${c.branch} for ${c.zone} ${dayLabel(c.day)}. Choose someone from another branch (lending) or decide.`;
   await q('select log_cover($1, $2, true)', [coverId, text]);
-  for (const m of await q('select managers_of($1) as id union select gm_users()', [c.branch_id])) {
+  for (const m of await q('select managers_of($1) as id union select gm_users($1)', [c.branch_id])) {
     await q('select notify($1, null, $2, $3, $4, true, true)', [m.id, `Cover still open: ${c.zone} ${dayLabel(c.day)}`, text, `/schedule?branch=${c.branch}&cover=${c.open_shift_id}`]);
   }
   return text;
@@ -195,13 +195,13 @@ export async function runEscalation(q: Query): Promise<string[]> {
     }
     const [stillOpen] = await q("select 1 from covers where id = $1 and status = 'open'", [c.id]);
     if (stillOpen && c.tell_gm) {
-      for (const g of await q('select gm_users() as id')) await q('select notify($1, null, $2, $3, $4, true, false)', [g.id, `Escalation: ${label} open for 6 h`, `Branch ${c.letter} has not found a cover yet.`, link]);
+      for (const g of await q('select gm_users($1) as id', [c.branch_id])) await q('select notify($1, null, $2, $3, $4, true, false)', [g.id, `Escalation: ${label} open for 6 h`, `Branch ${c.letter} has not found a cover yet.`, link]);
       await q('update covers set gm_at = app_now() where id = $1', [c.id]);
       await q('select log_cover($1, $2, true)', [c.id, 'Still open after 6 h — the general manager was told.']);
       done.push(`GM told about ${label}`);
     }
     if (stillOpen && c.evening) {
-      for (const m of await q('select managers_of($1) as id union select gm_users()', [c.branch_id])) await q('select notify($1, null, $2, $3, $4, true, true)', [m.id, `Tomorrow: ${label} is still open`, 'Evening-before alert.', link]);
+      for (const m of await q('select managers_of($1) as id union select gm_users($1)', [c.branch_id])) await q('select notify($1, null, $2, $3, $4, true, true)', [m.id, `Tomorrow: ${label} is still open`, 'Evening-before alert.', link]);
       await q('update covers set evening_at = app_now() where id = $1', [c.id]);
       await q('select log_cover($1, $2, true)', [c.id, 'Evening before the shift — SMS to the manager and the general manager.']);
       done.push(`evening alert for ${label}`);
