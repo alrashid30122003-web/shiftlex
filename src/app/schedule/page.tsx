@@ -15,6 +15,7 @@ import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
 import { HOLIDAYS, addDays, dayLabel, dayMonth, isoWeek, longDay, mondayOf, weekChoices, weekDays, weekRange } from '@/lib/dates';
 import { WeekJump } from '@/components/WeekJump';
+import { weekName } from '@/lib/rotation';
 import { W, pay, plain } from '@/lib/words';
 import { busyDays, daysInRange, groupBusy, lastBusyDay, need, needsSummary, rangeLabel } from '@/lib/busy';
 import { LEAVE_COLUMNS, approvedLeaves, owesText, splitOf, uncovered, uncoveredLabel, waitingCards, type LeaveRow } from '@/lib/leave';
@@ -67,7 +68,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       clock, monday, days, branch,
       stations: await q<Station>('select id, code, name, sort, headcount from stations where branch_id = $1', [branch.id]),
       patternCount: (await q<{ n: number }>('select count(*)::int as n from patterns where branch_id = $1 and not archived', [branch.id]))[0].n,
-      workers: await q<Worker>("select id, code, full_name, station_id, pattern, pattern_week from v_workers where branch_id = $1 and status = 'active'", [branch.id]),
+      workers: await q<Worker & { pattern_id: string | null }>("select id, code, full_name, station_id, pattern_id, pattern, pattern_week from v_workers where branch_id = $1 and status = 'active'", [branch.id]),
+      // the patterns themselves, to say whether a person has a long or a short week this week
+      patterns: await q<{ id: string; weeks: number; days: never; anchor: string }>('select id, weeks, days, anchor::text as anchor from patterns where branch_id = $1', [branch.id]),
       shifts: await q<Shift>('select * from v_shifts where branch = $1 and day between $2 and $3', [letter, days[0], days[6]]),
       // for the rules engine: this branch's workers a week before and after too (rolling 7-day windows cross weeks)
       checkShifts: await q<WorkShift>(
@@ -100,12 +103,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, patternCount, workers: own, shifts, checkShifts, week, planned, approvals, lent, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
+  const { clock, monday, days, branch, stations, patternCount, patterns, workers: mine, shifts, checkShifts, week, planned, approvals, lent, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
   const today = clock.today;
+  // each person with the name of their week ("long week" / "short week"), worked out for the week on the screen
+  const own = mine.map((w) => ({ ...w, weekName: weekName(patterns.find((p) => p.id === w.pattern_id), w.pattern_week ?? 1, monday) }));
   // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
     .map((x) => ({ id: x.worker_id!, code: x.worker_code!, full_name: x.worker!, station_id: x.station_id,
-      tag: x.worker_code!.startsWith(letter) ? 'Archived' : `Lent from ${x.worker_code![0]}` }))
+      tag: x.worker_code!.startsWith(letter) ? 'Archived' : `from ${s.branches.find((b) => b.letter === x.worker_code![0])?.name ?? `branch ${x.worker_code![0]}`}` }))
     .filter((w, i, all) => all.findIndex((v) => v.id === w.id) === i)];
   const violations = [...checkAll(checkShifts, { from: days[0], to: days[6] }), ...(week?.published_at ? checkPublish(week.published_at, monday) : [])];
   const errors = violations.filter((v) => v.level === 'error');

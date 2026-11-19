@@ -44,6 +44,16 @@ export function longWeekParity(p: Pick<Pattern, 'weeks' | 'anchor' | 'days'>, st
   const thisWeekIsLong = cycleWeek(p, startWeek, today) === long;
   return thisWeekIsLong === (isoWeek(today) % 2 === 0) ? 'even' : 'odd';
 }
+// What kind of week of their pattern a person has in the week of `day`, in words a manager uses: "long week" or
+// "short week" for a 2-week pattern with one fuller week, "week 2 of 3" for other cycles, nothing for a pattern that is
+// the same every week.
+export function weekName(p: Pick<Pattern, 'weeks' | 'anchor' | 'days'> | undefined, startWeek: number, day: string): string | null {
+  if (!p || p.weeks === 1) return null;
+  const load = (w: number) => p.days.slice(w * 7, w * 7 + 7).reduce((h, d) => h + (d ? grossHours(d.start, d.end) : 0), 0);
+  const now = cycleWeek(p, startWeek, day);
+  if (p.weeks === 2 && load(0) !== load(1)) return load(now) > load(1 - now) ? 'long week' : 'short week';
+  return `week ${now + 1} of ${p.weeks}`;
+}
 // How a worker's place in the cycle is said on the Staff page.
 export function startWeekLabel(p: Pick<Pattern, 'weeks' | 'anchor' | 'days'> | undefined, startWeek: number, today: string) {
   const parity = p ? longWeekParity(p, startWeek, today) : null;

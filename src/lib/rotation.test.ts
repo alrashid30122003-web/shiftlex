@@ -1,7 +1,7 @@
 // Tests for work patterns and the date helpers. Run: npm test
 import { describe, expect, it } from 'vitest';
 import { dayLabel, isoWeek, mondayOf, weekDays } from './dates';
-import { breakMinutes, coverage, cycleWeek, generateWeek, patternReport, type BreakRule, type Pattern, type PatternDay, longWeekParity, startWeekLabel } from './rotation';
+import { breakMinutes, coverage, cycleWeek, generateWeek, patternReport, type BreakRule, type Pattern, type PatternDay, longWeekParity, startWeekLabel, weekName } from './rotation';
 
 // build a pattern from a short text per week: 7 characters, W = work (default times), - = rest; or explicit times
 const W = (s = '10:00', e = '22:00'): PatternDay => ({ start: s, end: e });
@@ -112,6 +112,21 @@ describe('Long week in even or odd weeks (how the Staff page says a person’s p
     expect(startWeekLabel(even, 2, '2026-11-16')).toBe('starts week 2');
     expect(startWeekLabel({ weeks: 1, anchor: '2026-11-02', days: [D, D, D, D, D, null, null] }, 1, '2026-11-16')).toBe('the same every week');
     expect(startWeekLabel(undefined, 2, '2026-11-16')).toBe('starts week 2');
+  });
+});
+
+describe('the name of a person’s week on the schedule', () => {
+  it('long / short weeks are called that, for the week that is shown', () => {
+    expect(weekName(longShort, 1, '2026-11-02')).toBe('long week');      // week 45: the person who started in week 1
+    expect(weekName(longShort, 2, '2026-11-02')).toBe('short week');     // … and the partner
+    expect(weekName(longShort, 1, '2026-10-26')).toBe('short week');     // a week earlier it is the other way round
+    expect(weekName(longShort, 2, '2026-11-12')).toBe('long week');      // any day of the week gives the week's name
+  });
+  it('other cycles say which week of the cycle it is; a pattern that never changes says nothing', () => {
+    const three = pattern('three', '2026-11-02', weeks('WWWWW--', 'WWWWW--', '-------'));
+    expect(weekName(three, 1, '2026-11-09')).toBe('week 2 of 3');
+    expect(weekName(pattern('same', '2026-11-02', weeks('WWWWW--')), 1, '2026-11-09')).toBeNull();
+    expect(weekName(undefined, 1, '2026-11-09')).toBeNull();
   });
 });
 

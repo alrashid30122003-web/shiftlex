@@ -8,7 +8,7 @@ import { W, kindWord, pay, plain } from '@/lib/words';
 import { shortSpan, type LeaveRow } from '@/lib/leave';
 
 export type Shift = { id: string; day: string; start_time: string; end_time: string; kind: string; rate: number; note: string | null; station_id: string; station: string; station_code: string; zone: string; worker_id: string | null; worker: string | null; worker_code: string | null; break_minutes?: number };
-export type Worker = { id: string; code: string; full_name: string; station_id: string | null; pattern?: string | null; pattern_week?: number; tag?: string };
+export type Worker = { id: string; code: string; full_name: string; station_id: string | null; pattern?: string | null; pattern_week?: number; tag?: string; weekName?: string | null };
 export type Station = { id: string; code: string; name: string; sort: number; headcount?: number };
 
 const cellStyle: Record<string, string> = {
@@ -45,10 +45,21 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
   // hours worked this week, after unpaid breaks
   const hours = (wid: string) => shifts.filter((s) => s.worker_id === wid && s.kind !== 'sick' && s.kind !== 'leave').reduce((h, s) => h + worked(s), 0);
   const n = (h: number) => (Number.isInteger(h) ? String(h) : h.toFixed(1));
+  // The shift most people have this week: said ONCE above the grid, so the cells need only show the time.
+  const ordinary = shifts.filter((s) => s.worker_id && s.kind === 'planned' && !leftEarly(s.id) && !takesOver(s.id));
+  const sameAs = (s: Shift) => `${hm(s.start_time)}–${hm(s.end_time)}|${s.break_minutes ?? 0}`;
+  const counts = new Map<string, number>();
+  for (const s of ordinary) counts.set(sameAs(s), (counts.get(sameAs(s)) ?? 0) + 1);
+  const usualKey = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const usual = ordinary.find((s) => sameAs(s) === usualKey);
+  const rule = usual && `${counts.size === 1 ? 'Every shift' : 'Usual shift'} ${hm(usual.start_time)}–${hm(usual.end_time)} · ${usual.break_minutes ? `${n(usual.break_minutes / 60)} h unpaid break` : 'no unpaid break'} · ${n(worked(usual))} paid hours${counts.size === 1 ? '' : ' · a shift with other hours shows them in its cell'}`;
+  // what a shift with other hours than the usual one says when the mouse is on it
+  const paidTip = (s: Shift) => `${hm(s.start_time)}–${hm(s.end_time)}${s.break_minutes ? `, ${n(s.break_minutes / 60)} h unpaid break` : ''}: ${n(worked(s))} paid hours`;
   const reserves = workers.filter((w) => !w.station_id);
 
   return (
     <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white p-4">
+      {rule && <p className="mb-2 text-xs font-semibold text-[#4B5A53]">{rule}</p>}
       <div className="grid min-w-[980px] grid-cols-[220px_repeat(7,minmax(0,1fr))] gap-1.5">
         <div />
         {days.map((d) => {
@@ -88,21 +99,32 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
               )}
               {hasSplit && (
                 <>
-                  <div className="self-center text-sm font-semibold">Shared shift <span className="ml-1 font-mono text-xs text-[#4B5A53]">{branch}-{st.code}</span></div>
+                  <div className="self-center text-sm font-semibold" title="A day that two people share: who is there first, and who takes over">Who’s on {st.name.toLowerCase()}</div>
                   {days.map((d) => {
                     const x = splitOn(st.id, d);
                     if (!x) return <div key={d} className="min-h-[52px]" />;
                     // one cell, split in proportion to the hours: who works the first part, who (or nobody) the second
                     const own = shifts.find((s) => s.id === x.shift_id)!, restRow = shifts.find((s) => s.id === x.takeover_shift_id);
                     const rest = x.mode === 'leave' ? { start_time: x.at_time, end_time: x.old_end } : { start_time: x.old_start, end_time: x.at_time };
-                    const part = 'flex min-w-0 flex-col justify-center px-1.5 py-1 text-[11px] leading-tight';
-                    const mine = <div key="own" style={{ flexGrow: minutes(own.end_time) - minutes(own.start_time) }} className={`${part} basis-0 bg-white`}><b>{x.worker_name}</b>{span(own)}</div>;
+                    // The part of the person who takes over is as wide as its text needs ("Paulius 2×" stays on one line, at
+                    // most about three quarters of the cell); the other part gets the rest and cuts its text off rather than wrapping.
+                    // The whole text of a part is shown on hover.
+                    const part = 'flex flex-col justify-center overflow-hidden px-1 py-1 text-[11px] leading-tight';
+                    const line = 'overflow-hidden text-ellipsis whitespace-nowrap';
+                    const taker = x.taker_name ?? restRow?.worker?.split(' ')[0];
+                    const mine = (
+                      <div key="own" title={`${x.worker_name} ${span(own)}`} style={{ flexGrow: minutes(own.end_time) - minutes(own.start_time) }} className={`${part} min-w-0 basis-0 bg-white`}>
+                        <b className={line}>{x.worker_name}</b><span className={line}>{span(own)}</span>
+                      </div>
+                    );
                     const other = (
                       <div key="rest" style={{ flexGrow: minutes(rest.end_time) - minutes(rest.start_time) }}
-                        className={`${part} basis-0 ${x.takeover === 'none' ? 'bg-[#EEF1EF] text-[#4B5A53]' : restRow?.worker_id ? 'bg-[#E2F2EE] text-[#0A5449]' : 'bg-[#FFF8EC] text-[#7A4B00]'}`}>
-                        {x.takeover === 'none' ? <>{span(rest)} · one person less (approved)</>
-                          : restRow?.worker_id ? <><b>{x.taker_name ?? restRow.worker?.split(' ')[0]}</b>{span(rest)}{restRow.rate >= 2 ? ' · 2×' : ''}</>
-                          : restRow && coverHref ? <a href={coverHref(restRow)} className="underline">{span(rest)} nobody yet</a> : <>{span(rest)} nobody yet</>}
+                        title={x.takeover === 'none' ? `${span(rest)}: one person less (approved)` : restRow?.worker_id ? `${taker} ${span(rest)}${restRow.rate >= 2 ? ` · ${W.doublePay}` : ''}` : `${span(rest)}: nobody yet`}
+                        className={`${part} max-w-[72%] shrink-0 basis-auto ${x.takeover === 'none' ? 'bg-[#EEF1EF] text-[#4B5A53]' : restRow?.worker_id ? 'bg-[#E2F2EE] text-[#0A5449]' : 'bg-[#FFF8EC] text-[#7A4B00]'}`}>
+                        {x.takeover === 'none' ? <><span className={line}>{span(rest)}</span><span className={line}>one person less</span></>
+                          : restRow?.worker_id ? <><b className={line}>{taker}{restRow.rate >= 2 ? ' 2×' : ''}</b><span className={line}>{span(rest)}</span></>
+                          : restRow && coverHref ? <a href={coverHref(restRow)} className="underline"><span className={`${line} block`}>{span(rest)}</span><span className={`${line} block`}>nobody yet</span></a>
+                            : <><span className={line}>{span(rest)}</span><span className={line}>nobody yet</span></>}
                       </div>
                     );
                     return <div key={d} className="flex min-h-[52px] divide-x divide-[#C9D3CE] overflow-hidden rounded-lg border border-[#0B6B5E]">{x.mode === 'leave' ? [mine, other] : [other, mine]}</div>;
@@ -113,7 +135,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
                 <div key={w.id} className="contents">
                   <div className="self-center text-sm">
                     <span className="font-semibold">{w.full_name}</span> <span className="font-mono text-xs text-[#4B5A53]">{w.code}</span>
-                    <span className="ml-2 whitespace-nowrap rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]" title={w.pattern ? `${w.pattern}, starts in week ${w.pattern_week}` : undefined}>{w.tag ?? (w.pattern ? `wk ${w.pattern_week}` : 'by hand')} · {n(hours(w.id))}h</span>
+                    <span className="ml-2 whitespace-nowrap rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]" title={w.pattern ? `Work pattern: ${w.pattern}` : undefined}>{[w.tag ?? (w.pattern ? w.weekName : 'by hand'), `${n(hours(w.id))} h`].filter(Boolean).join(' · ')}</span>
                     {problems(w.id).length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {problems(w.id).map((v) => explain(v)).filter((e, i, all) => all.findIndex((x) => x.chip === e.chip) === i).map((e) => (
@@ -124,17 +146,18 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
                   </div>
                   {days.map((d) => {
                     const s = byWorker(w.id, d);
-                    const kind = !s ? 'off' : s.kind === 'sick' ? 'sick' : s.kind === 'cover' || s.kind === 'lent' ? 'cover' : s.rate > 1 ? 'hol' : 'work';
+                    const handOver = s ? leftEarly(s.id) ?? takesOver(s.id) : undefined;   // this day is in the "Who's on …" row above
+                    const kind = !s ? 'off' : s.kind === 'sick' ? 'sick' : handOver ? 'work' : s.kind === 'cover' || s.kind === 'lent' ? 'cover' : s.rate > 1 ? 'hol' : 'work';
                     const red = s && s.kind !== 'sick' && problems(w.id).some((v) => flags(v, d));
                     const href = s ? (moveHref ? moveHref(s) : null) : (addHref ? addHref(w.id, d) : null);
                     const cls = `block min-h-[52px] rounded-lg border px-2 py-1.5 text-xs ${red ? 'border-[1.5px] border-[#C2412C] bg-[#FDECE8] text-[#8F2414]' : cellStyle[kind]} ${s && s.id === selected ? 'ring-2 ring-[#0B6B5E]' : ''} ${href ? 'hover:border-[#0B6B5E]' : ''}`;
                     const body = !s ? 'day off' : s.kind === 'sick' ? <><b>sick</b><br />{plain(s.note)}</> : s.kind === 'leave' ? <b>leave</b>
-                      : leftEarly(s.id) ? <><b>{span(s)}</b> · {leftEarly(s.id)!.mode === 'leave' ? 'leaves early' : 'comes late'}{s.break_minutes ? <span className="block text-[11px] opacity-75">{n(worked(s))} h after break</span> : ''}</>
-                      : takesOver(s.id) ? <><b>{span(s)}</b> · takes over{s.rate > 1 ? <span className="block">{pay(s.rate)}</span> : ''}</>
-                      : <><b>{hm(s.start_time)}–{hm(s.end_time)}</b>{s.break_minutes ? <span className="block text-[11px] opacity-75">{n(worked(s))} h after break</span> : ''}{s.rate > 1 ? <span className="block">{pay(s.rate)}</span> : ''}{kindWord(s.kind) ? <span className="block">{kindWord(s.kind)}</span> : ''}</>;
+                      : leftEarly(s.id) ? <span className="text-[#6B7872]">{leftEarly(s.id)!.mode === 'leave' ? 'leaves early' : 'comes late'} {hm(leftEarly(s.id)!.at_time)}</span>
+                      : takesOver(s.id) ? <span className="text-[#6B7872]">{takesOver(s.id)!.mode === 'leave' ? 'takes over' : 'covers until'} {hm(takesOver(s.id)!.at_time)}</span>
+                      : <><b title={usual && sameAs(s) !== usualKey ? paidTip(s) : undefined}>{hm(s.start_time)}–{hm(s.end_time)}</b>{s.rate > 1 ? <span className="block">{pay(s.rate)}</span> : ''}{kindWord(s.kind) ? <span className="block">{kindWord(s.kind)}</span> : ''}</>;
                     return href
-                      ? <a key={d} href={href} title={!s ? 'Add a shift on this day' : s.kind === 'leave' ? 'Take the leave away' : 'Change, move or remove this shift'} className={cls}>{body}</a>
-                      : <div key={d} className={cls}>{body}</div>;
+                      ? <a key={d} href={href} title={!s ? 'Add a shift on this day' : s.kind === 'leave' ? 'Take the leave away' : handOver ? `${paidTip(s)}${s.rate > 1 ? ` · ${pay(s.rate)}` : ''}. Click to change, move or remove this shift` : 'Change, move or remove this shift'} className={cls}>{body}</a>
+                      : <div key={d} title={s && handOver ? `${paidTip(s)}${s.rate > 1 ? ` · ${pay(s.rate)}` : ''}` : undefined} className={cls}>{body}</div>;
                   })}
                 </div>
               ))}
@@ -152,7 +175,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
         )}
       </div>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#4B5A53]">
-        <span>Shifts come from each person’s work pattern (wk = the week of the cycle they started in)</span>
+        <span>Shifts come from each person’s work pattern (Patterns page)</span>
         <span>Blue = public holiday, {W.doublePay}</span><span>Orange = sick</span><span>Amber day = busy day, more people needed</span><span>Dashed green = {W.nobodyYet}</span><span>Red = a law problem — click it to see the fix</span>{moveHref && <span>Click a shift to change it, a day off to add one</span>}
       </div>
     </div>
