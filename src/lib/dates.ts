@@ -55,6 +55,17 @@ export function dayLabel(iso: string) {
 export const dayMonth = (iso: string) => { const d = toDate(iso); return `${WD[isoDow(iso) - 1]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 // 'Mon 2 Nov 2026'
 export const longDay = (iso: string) => { const d = toDate(iso); return `${WD[isoDow(iso) - 1]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+// The weeks from the week of `from` to the week of `to`, for a "go to week" list: its Monday, its number, its dates
+// ('30 Nov – 6 Dec') and the month it is listed under (the month of its Thursday, as ISO weeks are counted).
+export function weekChoices(from: string, to: string): { monday: string; week: number; range: string; month: string }[] {
+  const out = [];
+  for (let m = mondayOf(from); m <= mondayOf(to) && out.length < 120; m = addDays(m, 7)) {
+    const a = toDate(m), b = toDate(addDays(m, 6)), thu = toDate(addDays(m, 3));
+    out.push({ monday: m, week: isoWeek(m), range: `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]} – ${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`,
+      month: thu.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }) });
+  }
+  return out;
+}
 // '26 Oct – 1 Nov 2026'
 export function weekRange(monday: string) {
   const a = toDate(monday), b = toDate(addDays(monday, 6));

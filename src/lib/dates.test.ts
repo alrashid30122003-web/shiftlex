@@ -1,6 +1,6 @@
 // Public holidays: every one has a name, and the list is the one of the Labour Code (Art. 123(1)).
 import { describe, expect, it } from 'vitest';
-import { HOLIDAYS, HOLIDAY_NAMES, holidayName, isoDow } from './dates';
+import { HOLIDAYS, HOLIDAY_NAMES, holidayName, isoDow, weekChoices } from './dates';
 
 describe('public holidays', () => {
   it('each year has the 16 holidays of the Labour Code, every one with a name', () => {
@@ -24,5 +24,19 @@ describe('public holidays', () => {
     expect(on('Easter Monday')).toEqual([1, 1]);
     expect(on('Mother’s Day')).toEqual([7, 7]);
     expect(on('Father’s Day')).toEqual([7, 7]);
+  });
+});
+
+describe('the "go to week" list', () => {
+  it('lists whole weeks from the week of the first day to the week of the last day, each under its month', () => {
+    const weeks = weekChoices('2026-10-01', '2026-12-31');
+    expect(weeks).toHaveLength(14);
+    expect(weeks[0]).toEqual({ monday: '2026-09-28', week: 40, range: '28 Sep – 4 Oct', month: 'October 2026' });
+    expect(weeks[13]).toEqual({ monday: '2026-12-28', week: 53, range: '28 Dec – 3 Jan', month: 'December 2026' });
+    expect(weeks.filter((w) => w.month === 'November 2026').map((w) => w.week)).toEqual([45, 46, 47, 48]);
+  });
+  it('one day gives its own week, and a list never grows without end', () => {
+    expect(weekChoices('2026-11-20', '2026-11-20').map((w) => w.monday)).toEqual(['2026-11-16']);
+    expect(weekChoices('2020-01-01', '2030-01-01')).toHaveLength(120);
   });
 });

@@ -11,7 +11,8 @@ import { kindWord, pay, plain } from '@/lib/words';
 import { LeaveForm } from '@/components/LeaveForm';
 import { LEAVE_COLUMNS, hoursText, weekday, type LeaveRow } from '@/lib/leave';
 import { getClock } from '@/lib/clock';
-import { addDays, dayLabel, dayMonth, hm, holidayName, isoWeek, mondayOf, weekDays, weekRange } from '@/lib/dates';
+import { addDays, dayLabel, dayMonth, hm, holidayName, isoWeek, mondayOf, weekChoices, weekDays, weekRange } from '@/lib/dates';
+import { WeekJump } from '@/components/WeekJump';
 import { answerOffer, reportSick, sendLeaveRequest } from './actions';
 
 const time = (t: Date) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
@@ -21,7 +22,7 @@ const time = (t: Date) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-dig
 export default async function MyWeek({ searchParams }: { searchParams: Promise<{ msg?: string; sick?: string; week?: string; request?: string }> }) {
   const s = await requireRole('worker');
   const params = await searchParams;
-  const { today, days, me, shifts, offers, coming, requests, breaks, closedOnHolidays } = await asUser(s.userId, async (q) => {
+  const { today, days, me, shifts, offers, coming, requests, breaks, closedOnHolidays, span } = await asUser(s.userId, async (q) => {
     const { today } = await getClock(q);
     const days = weekDays(mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(params.week ?? '') ? params.week! : today));
     return {
@@ -35,6 +36,8 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
       coming: await q<Shift>("select * from v_shifts where worker_id = $1 and kind = 'planned' and day >= $2 and end_time > start_time order by day limit 30", [s.workerId, today]),
       requests: await q<LeaveRow>(`select ${LEAVE_COLUMNS} from leave_requests where (worker_id = $1 or taker_id = $1) and day >= $2::date - 31 order by day desc`, [s.workerId, today]),
       breaks: (await q('select b.break_rule from branches b join workers w on w.branch_id = b.id where w.id = $1', [s.workerId]))[0]?.break_rule ?? null,
+      // my first and last shift, for the "go to week" list
+      span: (await q<{ first: string | null; last: string | null }>('select min(day)::text as first, max(day)::text as last from v_shifts where worker_id = $1', [s.workerId]))[0],
       closedOnHolidays: Boolean((await q('select b.closed_on_holidays from branches b join workers w on w.branch_id = b.id where w.id = $1', [s.workerId]))[0]?.closed_on_holidays),
     };
   });
@@ -132,7 +135,11 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
             );
           })}
         </ul>
-        <div className="mt-3 flex items-center justify-between gap-2 text-sm font-semibold">
+        <div className="mt-3 flex justify-center">
+          <WeekJump current={monday} weeks={weekChoices([addDays(today, -28), monday, span.first ?? today].sort()[0], [addDays(today, 84), monday, span.last ?? today].sort().reverse()[0])
+            .map((w) => ({ monday: w.monday, month: w.month, href: `/me?week=${w.monday}`, label: `Week ${w.week} · ${w.range}${w.monday === mondayOf(today) ? ' · this week' : ''}` }))} />
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-2 text-sm font-semibold">
           <a href={`/me?week=${addDays(monday, -7)}`} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2">← Week {isoWeek(addDays(monday, -7))}</a>
           {!thisWeek && <a href="/me" className="rounded-lg border border-[#0B6B5E] bg-white px-3 py-2 text-[#0B6B5E]">This week</a>}
           <a href={`/me?week=${addDays(monday, 7)}`} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2">Week {isoWeek(addDays(monday, 7))} →</a>

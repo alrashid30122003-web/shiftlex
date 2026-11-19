@@ -13,7 +13,8 @@ import { LeaveRequestCard } from '@/components/LeaveCard';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
-import { HOLIDAYS, addDays, dayLabel, isoWeek, longDay, mondayOf, weekDays, weekRange } from '@/lib/dates';
+import { HOLIDAYS, addDays, dayLabel, isoWeek, longDay, mondayOf, weekChoices, weekDays, weekRange } from '@/lib/dates';
+import { WeekJump } from '@/components/WeekJump';
 import { W, pay, plain } from '@/lib/words';
 import { busyDays, daysInRange, groupBusy, lastBusyDay, need, needsSummary, rangeLabel } from '@/lib/busy';
 import { LEAVE_COLUMNS, approvedLeaves, owesText, splitOf, uncovered, uncoveredLabel, waitingCards, type LeaveRow } from '@/lib/leave';
@@ -65,6 +66,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         `select id, worker_id, day, start_time, end_time, kind, rate, station_id, break_minutes from v_shifts
          where worker_id in (select id from workers where branch_id = $1) and day between $2 and $3`, [branch.id, addDays(days[0], -7), addDays(days[6], 7)]),
       week: (await q('select generated_at, published_at from schedule_weeks where branch_id = $1 and week_start = $2', [branch.id, monday]))[0],
+      // every week this restaurant has planned, for the "go to week" list (sent to workers or not)
+      planned: await q<{ monday: string; sent: boolean }>('select week_start::text as monday, published_at is not null as sent from schedule_weeks where branch_id = $1 order by 1', [branch.id]),
       // lending requests for MY workers, waiting for my approval
       approvals: await q(`select o.id, o.zone, o.day, o.rate, w.full_name, w.code from offers o join v_workers w on w.id = o.worker_id
                           where o.status = 'awaiting_approval' and w.branch_id = $1`, [branch.id]),
@@ -82,7 +85,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, patternCount, workers: own, shifts, checkShifts, week, approvals, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
+  const { clock, monday, days, branch, stations, patternCount, workers: own, shifts, checkShifts, week, planned, approvals, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
   const today = clock.today;
   // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
@@ -123,6 +126,15 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const open = shifts.filter((x) => x.worker_id === null).length;
   const sick = shifts.filter((x) => x.kind === 'sick').length;
   const link = (m: string) => `/schedule?branch=${letter}&week=${m}`;
+  // "Go to week": from a month back (or the first planned week) to three months ahead (or the last planned week),
+  // and always the week on the screen. Each week says whether it is planned and whether it was sent to workers.
+  const plannedDays = planned.map((p) => p.monday);
+  const jump = weekChoices([addDays(today, -28), monday, ...plannedDays].sort()[0], [addDays(today, 84), monday, ...plannedDays].sort().reverse()[0])
+    .map((w) => {
+      const p = planned.find((x) => x.monday === w.monday);
+      return { monday: w.monday, month: w.month, href: link(w.monday),
+        label: `Week ${w.week} · ${w.range}${w.monday === mondayOf(today) ? ' · this week' : ''}${p ? (p.sent ? ' · sent' : ' · not sent yet') : ' · not planned'}` };
+    });
   // busy days: the form opens for a day from today on; the button offers Friday to Sunday of this week when they are still ahead
   const busyLink = (from: string, to = from) => `/schedule?branch=${letter}&week=${monday}&busy=${from}${to !== from ? `_${to}` : ''}`;
   const busyOpen = busyRange && busyForm && busyRange[0] >= today ? { from: busyRange[0], to: busyRange[busyRange.length - 1], ...busyForm } : null;
@@ -237,6 +249,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             <a href={link(addDays(monday, -7))} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2">← Week {isoWeek(addDays(monday, -7))}</a>
             {monday !== mondayOf(today) && <a href={link(mondayOf(today))} className="rounded-lg border border-[#0B6B5E] bg-white px-3 py-2 text-[#0B6B5E]">This week</a>}
             <a href={link(addDays(monday, 7))} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2">Week {isoWeek(addDays(monday, 7))} →</a>
+            <WeekJump current={monday} weeks={jump} />
           </div>
           {busyButton && <a href={busyButton} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2 text-sm font-semibold hover:border-[#0B6B5E]">+ Busy day</a>}
           {!week?.published_at && (
