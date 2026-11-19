@@ -24,8 +24,9 @@ const cellStyle: Record<string, string> = {
 export const flags = (v: Violation, day: string) =>
   ['R2', 'R3', 'R5', 'R7'].includes(v.rule) ? day >= v.days[0] && day <= v.days[1] : v.days.includes(day);
 
-export function ScheduleGrid({ stations, workers, shifts, branch, days, today, busy = [], busyHref, splits = [], violations = [], moveHref, coverHref, addHref, selected }: {
+export function ScheduleGrid({ stations, workers, shifts, branch, days, today, closed = [], busy = [], busyHref, splits = [], violations = [], moveHref, coverHref, addHref, selected }: {
   stations: Station[]; workers: Worker[]; shifts: Shift[]; branch: string; days: string[]; today?: string;
+  closed?: string[];     // public holidays on which this restaurant is closed
   busy?: { day: string; note: string }[]; busyHref?: (day: string) => string | null;
   splits?: LeaveRow[];   // approved "leave early / come late" of these days
   violations?: Violation[]; moveHref?: (s: Shift) => string | null; coverHref?: (s: Shift) => string;
@@ -53,7 +54,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, b
         {days.map((d) => {
           const b = busy.find((x) => x.day === d), href = busyHref?.(d);
           const cls = `block rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${d === today ? 'bg-[#15201B] text-white' : b ? 'bg-[#FFF1D6] text-[#7A4B00]' : HOLIDAYS.has(d) ? 'bg-[#E8EFFC] text-[#1F4489]' : 'bg-[#F3F5F4]'} ${href ? 'hover:ring-1 hover:ring-[#0B6B5E]' : ''}`;
-          const label = <>{dayLabel(d)}{d === today ? ' · today' : ''}{b ? <span className="block text-[10px] font-bold uppercase tracking-wide">busy day</span> : ''}</>;
+          const label = <>{dayLabel(d)}{d === today ? ' · today' : ''}{b ? <span className="block text-[10px] font-bold uppercase tracking-wide">busy day</span> : closed.includes(d) ? <span className="block text-[10px] font-bold uppercase tracking-wide">closed · holiday</span> : ''}</>;
           return href
             ? <a key={d} href={href} title={b ? `Busy day${b.note ? `: ${b.note}` : ''} — click to change` : 'Mark this day as busy (more people needed)'} className={cls}>{label}</a>
             : <div key={d} className={cls}>{label}</div>;

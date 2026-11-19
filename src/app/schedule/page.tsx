@@ -13,7 +13,7 @@ import { LeaveRequestCard } from '@/components/LeaveCard';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
-import { addDays, dayLabel, isoWeek, longDay, mondayOf, weekDays, weekRange } from '@/lib/dates';
+import { HOLIDAYS, addDays, dayLabel, isoWeek, longDay, mondayOf, weekDays, weekRange } from '@/lib/dates';
 import { W, pay, plain } from '@/lib/words';
 import { busyDays, daysInRange, groupBusy, lastBusyDay, need, needsSummary, rangeLabel } from '@/lib/busy';
 import { LEAVE_COLUMNS, approvedLeaves, owesText, splitOf, uncovered, uncoveredLabel, waitingCards, type LeaveRow } from '@/lib/leave';
@@ -51,7 +51,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     const clock = await getClock(q);
     const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(params.week ?? '') ? params.week! : clock.today);
     const days = weekDays(monday);
-    const [branch] = await q(`select b.id, b.name, b.break_rule, c.name as company, to_char(b.open_time, 'HH24:MI') as open_time, to_char(b.close_time, 'HH24:MI') as close_time
+    const [branch] = await q(`select b.id, b.name, b.break_rule, b.closed_on_holidays, c.name as company, to_char(b.open_time, 'HH24:MI') as open_time, to_char(b.close_time, 'HH24:MI') as close_time
                               from branches b join companies c on c.id = b.company_id where b.letter = $1`, [letter]);
     if (!branch) return null;
     return {
@@ -95,8 +95,11 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   // Too few people: looked at by the hour, not by the day. On a station's day the rows are cut wherever one starts
   // or ends; a stretch with fewer people than needed is a gap ("17–22 nobody yet"). A shift waiting for a replacement
   // counts as somebody on the way (it has its own "nobody yet" place), and so does "one person less (approved)".
+  // A public holiday on which this restaurant is closed (Patterns page) needs nobody, unless it was marked as a busy day.
+  const closedDay = (d: string) => Boolean(branch.closed_on_holidays) && HOLIDAYS.has(d) && !busy.some((x) => x.day === d);
   const stationGaps = (st: Station, d: string): string[] => {
     const rows = shifts.filter((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave');
+    if (rows.length === 0 && closedDay(d)) return [];
     const needed = need(st, d, busy), tag = busy.some((x) => x.day === d) ? ' (busy day)' : '';
     if (rows.length === 0) return [`${dayLabel(d)} 0 of ${needed}${tag}`];
     if (rows.some((x) => x.end_time <= x.start_time)) return rows.length < needed ? [`${dayLabel(d)} ${rows.length} of ${needed}${tag}`] : [];   // a shift over midnight: counted by the day
@@ -353,7 +356,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
 
         {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} problems={violations.filter((v) => v.level === 'error' && v.worker_id === moving.worker_id && flags(v, moving.day))} letter={letter} monday={monday} published={!!week?.published_at} today={today} />}
 
-        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)} splits={splits}
+        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} closed={days.filter(closedDay)} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)} splits={splits}
           violations={violations} selected={moving?.id}
           moveHref={(x) => (x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= today ? `/schedule?branch=${letter}&week=${monday}&move=${x.id}` : null)}
           coverHref={(x) => `/schedule?branch=${letter}&week=${monday}&cover=${x.id}`}

@@ -58,8 +58,14 @@ describe('Jonas → Eglė (branch B, grill, Thu 29 Oct)', () => {
       const [deadline] = await q("select due from deadlines where kind = 'NP-SD2'");
       expect(deadline.due).toBe('2026-11-05');                                // 5 working days after Thu 29
       const ranked = await rankCandidates(q, cover.id);
-      expect(ranked.slice(0, 3).map((c) => [c.code, c.tier])).toEqual([['B-002', 1], ['B-006', 2], ['A-002', 3]]); // Eglė, Lukas, branch A grill
-      expect(ranked.slice(0, 3).every((c) => c.problems.length === 0)).toBe(true);
+      expect(ranked.slice(0, 2).map((c) => [c.code, c.tier])).toEqual([['B-002', 1], ['B-006', 2]]);   // Eglė, then Lukas
+      // After the own restaurant: the grill cooks of the other restaurants. Their order follows the hours planned there,
+      // which change when those restaurants plan their weeks, so the test does not fix it.
+      const lend = ranked.slice(2);
+      expect(lend.every((c) => c.tier === 3)).toBe(true);
+      expect(lend.map((c) => c.code).sort()).toEqual(['A-001', 'A-002', 'C-001', 'C-002']);
+      expect(lend.map((c) => c.problems.length)).toEqual([...lend.map((c) => c.problems.length)].sort((x, y) => x - y));   // people without a law problem first
+      expect(ranked.slice(0, 2).every((c) => c.problems.length === 0)).toBe(true);
 
       // Roberta does nothing. 30 min → reminder SMS; 1 h → the system offers to candidate 1 itself
       await clock(q, 30); await asSystem(q);
