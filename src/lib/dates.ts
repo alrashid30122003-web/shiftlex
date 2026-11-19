@@ -4,12 +4,24 @@
 
 // Lithuanian public holidays (Labour Code Art. 123(1)); work on them is paid ≥ 2× (Art. 144(2)).
 // VERIFY: Easter, Mother's Day (1st Sunday of May) and Father's Day (1st Sunday of June) move every year.
-export const HOLIDAYS = new Set([
-  '2026-01-01', '2026-02-16', '2026-03-11', '2026-04-05', '2026-04-06', '2026-05-01', '2026-05-03', '2026-06-07',
-  '2026-06-24', '2026-07-06', '2026-08-15', '2026-11-01', '2026-11-02', '2026-12-24', '2026-12-25', '2026-12-26',
-  '2027-01-01', '2027-02-16', '2027-03-11', '2027-03-28', '2027-03-29', '2027-05-01', '2027-05-02', '2027-06-06',
-  '2027-06-24', '2027-07-06', '2027-08-15', '2027-11-01', '2027-11-02', '2027-12-24', '2027-12-25', '2027-12-26',
-]);
+// Each holiday with its name, so the schedule can say WHICH holiday a day is (people should not have to guess).
+const FIXED: Record<string, string> = {
+  '01-01': 'New Year’s Day', '02-16': 'Day of Restoration of the State', '03-11': 'Day of Restoration of Independence',
+  '05-01': 'Labour Day', '06-24': 'St John’s Day (Joninės)', '07-06': 'Statehood Day', '08-15': 'Assumption Day (Žolinė)',
+  '11-01': 'All Saints’ Day', '11-02': 'All Souls’ Day (Vėlinės)', '12-24': 'Christmas Eve', '12-25': 'Christmas Day',
+  '12-26': 'Second day of Christmas',
+};
+const MOVING: Record<string, string> = {
+  '2026-04-05': 'Easter Sunday', '2026-04-06': 'Easter Monday', '2026-05-03': 'Mother’s Day', '2026-06-07': 'Father’s Day',
+  '2027-03-28': 'Easter Sunday', '2027-03-29': 'Easter Monday', '2027-05-02': 'Mother’s Day', '2027-06-06': 'Father’s Day',
+};
+export const HOLIDAY_NAMES: Record<string, string> = {
+  ...Object.fromEntries([2026, 2027].flatMap((year) => Object.entries(FIXED).map(([day, name]) => [`${year}-${day}`, name]))),
+  ...MOVING,
+};
+export const HOLIDAYS = new Set(Object.keys(HOLIDAY_NAMES));
+// The name of the public holiday on this date, or null on an ordinary day.
+export const holidayName = (day: string): string | null => HOLIDAY_NAMES[day] ?? null;
 
 export const hm = (t: string) => t.slice(0, 5); // '10:00:00' → '10:00'
 

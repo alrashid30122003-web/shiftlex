@@ -1,7 +1,7 @@
 // The weekly grid: one block per station, one row per worker, 7 day cells. Pure display; data comes in as props.
 // Cells with a broken rule are red; a worker's broken rules show as chips next to the name (hover for the article).
 // A rest day can be clicked to add a shift by hand; a shift to change, move or remove it.
-import { HOLIDAYS, dayLabel, hm } from '@/lib/dates';
+import { HOLIDAYS, dayLabel, hm, holidayName } from '@/lib/dates';
 import { hours as worked, type Violation } from '@/lib/rules/rules';
 import { explain } from '@/lib/rules/messages';
 import { W, kindWord, pay, plain } from '@/lib/words';
@@ -54,7 +54,12 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
         {days.map((d) => {
           const b = busy.find((x) => x.day === d), href = busyHref?.(d);
           const cls = `block rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${d === today ? 'bg-[#15201B] text-white' : b ? 'bg-[#FFF1D6] text-[#7A4B00]' : HOLIDAYS.has(d) ? 'bg-[#E8EFFC] text-[#1F4489]' : 'bg-[#F3F5F4]'} ${href ? 'hover:ring-1 hover:ring-[#0B6B5E]' : ''}`;
-          const label = <>{dayLabel(d)}{d === today ? ' · today' : ''}{b ? <span className="block text-[10px] font-bold uppercase tracking-wide">busy day</span> : closed.includes(d) ? <span className="block text-[10px] font-bold uppercase tracking-wide">closed · holiday</span> : ''}</>;
+          const label = <>{dayLabel(d)}{d === today ? ' · today' : ''}{b ? <span className="block text-[10px] font-bold uppercase tracking-wide">busy day</span> : ''}
+            {/* a public holiday says which one it is, and whether the restaurant is closed or pays double */}
+            {holidayName(d) && <span className="block text-[10px] font-semibold leading-tight" title={closed.includes(d)
+              ? 'A public holiday (Labour Code Art. 123). This restaurant is closed on public holidays: see the Patterns page.'
+              : 'A public holiday (Labour Code Art. 123). Work on this day is paid double (Art. 144).'}>
+              {closed.includes(d) ? 'Closed · ' : 'Holiday · '}{holidayName(d)}</span>}</>;
           return href
             ? <a key={d} href={href} title={b ? `Busy day${b.note ? `: ${b.note}` : ''} — click to change` : 'Mark this day as busy (more people needed)'} className={cls}>{label}</a>
             : <div key={d} className={cls}>{label}</div>;
