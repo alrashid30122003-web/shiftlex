@@ -116,7 +116,7 @@ afterwards, not even the manager: the database keeps only a bcrypt hash.
 | As one of the demo people → **Password** | An explanation: the logins of the demonstration keep their password |
 | The manager → Staff → **Manage** in that row → **New one-time password** | A new box. The person's old password stops working and they are logged out everywhere |
 | **Manage** → **Switch off** | "Switched off". Logging in with the right password says "This login is switched off. Please ask your manager." **Switch on** undoes it |
-| **Archive** the worker with yesterday as … (not possible: the last day is today or later) | A worker who left can log in until the last working day, and not after it |
+| **Archive** that worker with today as the last working day | They can still log in today. From tomorrow their login says it is switched off (Undo brings it back) |
 | Five wrong passwords for one e-mail address | "Too many wrong tries. Please wait 15 minutes and try again." |
 | General manager → **Staff** → box **Manager of this restaurant** → **+ Add a manager** | The same box with a one-time password, for a manager who sees only this restaurant |
 
