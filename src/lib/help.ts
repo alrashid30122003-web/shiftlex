@@ -36,7 +36,7 @@ export const HELP = {
   },
   staff: {
     title: 'Staff and stations',
-    text: 'Everyone who works here, with their station and work pattern. To add someone new, fill in the form on the right. When someone leaves, press Archive and choose their last working day: later shifts are removed, their past hours stay, and their code is never used again.',
+    text: 'Everyone who works here, with their station and work pattern. To add someone new, fill in the form on the right. When someone leaves, press Archive and choose their last working day: later shifts are removed, their past hours stay, and their code is never used again. To let someone see their own week on their phone, press “Create login” in their row and type their e-mail address: you get a one-time password to pass on, and they choose their own password at the first login.',
   },
   patterns: {
     title: 'Work patterns',

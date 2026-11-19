@@ -31,6 +31,7 @@ export async function Header({ session, current }: { session: Session; current: 
         <div className="flex items-center gap-2.5 text-[13px] text-[#D3DDD8]">
           <span className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#E2F2EE] text-xs font-bold text-[#0A5449]">{initials}</span>
           <span>{session.fullName} · {roleLabel(session)}</span>
+          <Link href="/password" className="ml-1 text-xs font-semibold text-[#9FD1C5] hover:text-white">Password</Link>
           <form action="/auth/signout" method="post"><button className="ml-1 text-xs font-semibold text-[#9FD1C5] hover:text-white">Log out</button></form>
         </div>
       </div>

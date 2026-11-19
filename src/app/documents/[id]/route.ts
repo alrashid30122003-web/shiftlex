@@ -7,6 +7,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   const s = await getSession();
   if (!s) return new Response('Please log in first.', { status: 401 });
+  if (s.mustChange) return new Response('Please choose your own password first.', { status: 403 });
   if (!/^[0-9a-f-]{36}$/.test(id)) return new Response('Not found.', { status: 404 });
   const [doc] = await asUser(s.userId, (q) => q('select filename, mime, content from documents where id = $1', [id]));
   if (!doc) return new Response('Not found.', { status: 404 });

@@ -7,7 +7,7 @@ export function FirstSteps({ letter, stations, patterns, workers, planned }: { l
   const steps = [
     { done: stations > 0, title: 'Add your stations', text: 'A station is a place that needs a person, for example Grill, Bar or Cash desk.', href: `/staff?branch=${letter}`, go: 'Open Staff' },
     { done: patterns > 0, title: 'Choose a work pattern', text: 'A pattern says on which days people work, for example 4 days on and 3 days off. Copy an example or draw your own.', href: `/patterns?branch=${letter}`, go: 'Open Patterns' },
-    { done: workers > 0, title: 'Add your workers', text: 'Give each person a station and a work pattern.', href: `/staff?branch=${letter}`, go: 'Open Staff' },
+    { done: workers > 0, title: 'Add your workers', text: 'Give each person a station and a work pattern. With “Create login” they can see their own week on their phone.', href: `/staff?branch=${letter}`, go: 'Open Staff' },
     { done: planned, title: 'Fill the first week', text: 'Press “Generate” on this page. ShiftLex fills the week from the patterns and checks it against the Labour Code.', href: null, go: '' },
   ];
   const next = steps.findIndex((x) => !x.done);

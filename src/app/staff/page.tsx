@@ -10,6 +10,7 @@ import { dayLabel, longDay } from '@/lib/dates';
 import { startWeekLabel, type Pattern } from '@/lib/rotation';
 import { plain } from '@/lib/words';
 import { addStation, addWorker, archiveWorker, changePlace, markSodraSent, setHeadcount, undoArchive } from './actions';
+import { AddManagerForm, LoginBox, type LoginInfo } from './LoginBox';
 
 // Residence permit of a non-EU worker: renewal window opens 4 months before expiry, urgent under 1 month.
 function permitBadge(expires: string | null) {
@@ -41,10 +42,16 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       notices: await q<{ id: string; worker_id: string; due: string; done: boolean }>(
         `select distinct on (worker_id) id, worker_id, due::text as due, done_at is not null as done from deadlines
          where branch_id = $1 and kind = '2-SD' order by worker_id, created_at desc`, [branch.id]),
+      // who can log in: the workers' logins, and for the general manager also the managers of this restaurant
+      logins: await q<{ user_id: string; worker_id: string | null; role: string; full_name: string; email: string; state: LoginInfo['state']; temp_expires: Date | null }>(
+        'select user_id, worker_id, role, full_name, email, state, temp_expires from logins_of($1) order by full_name', [branch.id]),
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { branch, stations, workers, patterns, today, left, notices } = data;
+  const { branch, stations, workers, patterns, today, left, notices, logins } = data;
+  const until = (t: Date | null) => (t ? new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Vilnius' }) : null);
+  const loginInfo = (l: (typeof logins)[number] | undefined): LoginInfo | null => (l ? { userId: l.user_id, email: l.email, state: l.state, until: until(l.temp_expires) } : null);
+  const managers = logins.filter((l) => l.role === 'manager');
   const lastDay = (id: string) => left.find((x) => x.id === id)?.last_day ?? null;
   // "long week in even weeks": how a person's place in their pattern is said (falls back to "starts week 2")
   const place = (patternId: string | null, week: number) => startWeekLabel(patterns.find((x) => x.id === patternId), week, today);
@@ -99,7 +106,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white">
             <table className="w-full text-sm">
               <thead><tr className="border-b border-[#EEF1EF] text-left text-xs text-[#4B5A53]">
-                <th className="px-4 py-2.5">Code</th><th>Name</th><th>Station · work pattern</th><th className="hidden md:table-cell">Phone</th><th>Citizenship</th><th></th>
+                <th className="px-4 py-2.5">Code</th><th>Name</th><th>Station · work pattern</th><th className="hidden md:table-cell">Phone</th><th>Citizenship</th><th>Login</th><th></th>
               </tr></thead>
               <tbody>
                 {active.map((w) => (
@@ -130,12 +137,13 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     </td>
                     <td className="hidden text-[#4B5A53] md:table-cell">{w.phone ?? '—'}</td>
                     <td>{w.citizenship === 'NONEU' ? <>Non-EU {permitBadge(w.permit_expires)}</> : 'EU'}</td>
+                    <td className="py-1.5 pr-2 align-top"><LoginBox key={w.id} name={w.full_name} workerId={w.id} login={loginInfo(logins.find((l) => l.worker_id === w.id))} /></td>
                     <td className="pr-4 text-right">
                       <a href={`/staff?branch=${letter}&archive=${w.id}`} className="text-xs font-semibold text-[#8F2414] hover:underline">Archive</a>
                     </td>
                   </tr>
                 ))}
-                {active.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-[#4B5A53]">No workers yet. Add the first one with the form on the right.</td></tr>}
+                {active.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-[#4B5A53]">No workers yet. Add the first one with the form on the right.</td></tr>}
               </tbody>
             </table>
             <details className="group border-t border-[#EEF1EF] px-4 py-3 text-sm">
@@ -191,6 +199,23 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               <input id="permit_expires" name="permit_expires" type="date" className={`${input} mb-4`} />
               <button className="w-full rounded-lg bg-[#0B6B5E] py-2.5 text-sm font-semibold text-white">Add worker</button>
             </form>
+
+            {s.role === 'gm' && (
+              <div className="rounded-xl border border-[#DCE3DF] bg-white p-4">
+                <h2 className="font-bold">Manager of this restaurant</h2>
+                <p className="mt-1 text-xs text-[#4B5A53]">A manager plans the schedule and looks after the staff of this restaurant only. You can do all of it yourself, so a manager is not needed.</p>
+                <ul className="mt-2 divide-y divide-[#EEF1EF] text-sm">
+                  {managers.map((m) => (
+                    <li key={m.user_id} className="py-2"><div className="font-semibold">{m.full_name}</div><LoginBox name={m.full_name} login={loginInfo(m)} /></li>
+                  ))}
+                  {managers.length === 0 && <li className="py-1 text-[#4B5A53]">No manager yet.</li>}
+                </ul>
+                <details>
+                  <summary className="cursor-pointer text-sm font-semibold text-[#0B6B5E]">+ Add a manager</summary>
+                  <AddManagerForm branch={letter} />
+                </details>
+              </div>
+            )}
 
             <div className="rounded-xl border border-[#DCE3DF] bg-white p-4">
               <h2 className="mb-2 font-bold">Stations</h2>

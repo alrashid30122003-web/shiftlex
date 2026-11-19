@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (114): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green |
+| `npm test` | Runs all automatic tests (135): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -97,6 +97,31 @@ The demo restaurants A, B and C are one group, the "Demo restaurant group". No g
 
 Six sign-ups from one connection within an hour: the sixth is stopped ("Too many sign-ups from this connection").
 The test restaurant stays in the database (nobody deletes); `npm run db:reset` gives the clean demo again.
+
+## Check: logins for your own people (one-time password, own password)
+
+Since 19 Nov 2026 a manager makes a login for a worker, and a general manager for a branch manager. The person gets a
+**one-time password** from the manager and chooses their own password at the first login. Nobody can read a password
+afterwards, not even the manager: the database keeps only a bcrypt hash.
+
+| Click | You should see |
+|---|---|
+| A manager → **Staff** | A new column **Login**. People of the demonstration: "Demonstration login". A worker you added yourself: "No login" |
+| In the row of a worker you added: **Create login** → their e-mail address → **Create login** | A box "Login for …" with the e-mail, a one-time password such as `K7MQ-4XTP-9RWD` and the day until it works (7 days). It is shown only now |
+| **I have passed it on** | The row says "Has not logged in yet · one-time password works until …" |
+| Log out → log in with that e-mail and the one-time password (small letters also work) | "Welcome, …. Choose your own password". Every other page sends you back here |
+| Two different new passwords, or fewer than 10 characters | A sentence that says what is wrong; nothing is saved |
+| A new password of 10 or more characters, twice → **Save my password and go on** | "My week" of that worker. The one-time password no longer works |
+| Top right → **Password** | "Change your password": the password now, the new one twice. Afterwards the other phones and computers of that person are logged out |
+| As one of the demo people → **Password** | An explanation: the logins of the demonstration keep their password |
+| The manager → Staff → **Manage** in that row → **New one-time password** | A new box. The person's old password stops working and they are logged out everywhere |
+| **Manage** → **Switch off** | "Switched off". Logging in with the right password says "This login is switched off. Please ask your manager." **Switch on** undoes it |
+| **Archive** the worker with yesterday as … (not possible: the last day is today or later) | A worker who left can log in until the last working day, and not after it |
+| Five wrong passwords for one e-mail address | "Too many wrong tries. Please wait 15 minutes and try again." |
+| General manager → **Staff** → box **Manager of this restaurant** → **+ Add a manager** | The same box with a one-time password, for a manager who sees only this restaurant |
+
+Not in this version: the general manager's own forgotten password cannot be reset (there is no e-mail yet), and the
+e-mail address of a login is not checked by a message to it.
 
 ## Check: step 1 (logins and roles)
 
