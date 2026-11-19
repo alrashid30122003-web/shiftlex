@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (143): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (152): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -123,6 +123,36 @@ afterwards, not even the manager: the database keeps only a bcrypt hash.
 
 Not in this version: the general manager's own forgotten password cannot be reset (there is no e-mail yet), and the
 e-mail address of a login is not checked by a message to it.
+
+## Check: real e-mail ("a message is waiting for you")
+
+Since 20 Nov 2026 ShiftLex can send real e-mail. Whenever a message is put into the Inbox of a person who has a login
+of their own, one e-mail is put on a waiting list; the website's timer sends the list once a minute. The e-mail says
+only "there is 1 new message for you in ShiftLex" with a link to the Inbox. It never shows the message, so a sick
+report or a request does not leave ShiftLex, and the e-mail service only sees an address and a first name.
+
+**Switched off until you set it up.** Without a service and a key nothing is sent; the list waits, and what is older
+than a day lapses.
+
+| Do | You should see |
+|---|---|
+| Open an account at an e-mail service: **Resend** (resend.com, simplest) or **Brevo** (brevo.com), and make an **API key** there | A long key, at Resend it starts with `re_` |
+| In the Terminal, in the `shiftlex` folder: `npm.cmd run mail:setup` | Four questions: which service, the key (it stays invisible while you paste), the address that gets the e-mails for now, where people open ShiftLex |
+| Answer **y** to "Send one test e-mail" | "The service accepted the test e-mail." and the e-mail in your mailbox (look in Spam too) |
+| **Schedule** → *Switch to real time* (no e-mail is ever made in demo mode) | The clock bar shows the real date |
+| Do something that tells a person with a login of their own, for example approve their request | General manager → **Inbox** → the list **E-mails**: "to …" and "waiting", a minute later "sent …" |
+| `npm.cmd run mail:setup` → **0** | E-mail is switched off again |
+
+- **Trial address** (`MAIL_ONLY_TO`): every e-mail goes to this one address and says whom it was meant for. Resend needs
+  it as long as no domain of your own is confirmed there: it only sends to the address of your own account.
+- **Who gets none:** the logins of the demonstration (`…@demo.shiftlex.lt`), a login that is switched off, a worker who
+  has left. At night (22:00–08:00) an e-mail waits until 08:00 unless it is urgent.
+- **If the service does not answer:** the e-mail is tried three times, the Inbox list shows why it failed, and the
+  reminders and offers of the timer go on regardless.
+- The settings are five lines in `.env.local` (never in git): `MAIL_PROVIDER`, `MAIL_API_KEY`, `MAIL_FROM`,
+  `MAIL_ONLY_TO`, `SITE_URL`. Online (Netlify) the same five go into the site's environment variables.
+- Code: `src/lib/mail.ts` (the e-mail text, the two services, `sendDueMail`), the waiting list in migration
+  `20261120020000_email_queue` (`notify`, `mail_due`, `mail_done`), `scripts/mail-setup.mjs`, tests in `src/lib/mail.test.ts` (9).
 
 ## Check: step 1 (logins and roles)
 
@@ -309,7 +339,7 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - Worker actions run **inside the database** and check who is asking: `report_sick()` (own shift only; marks it sick, opens the shift, creates the NP-SD2 deadline 5 working days later, logs, tells the branch manager only) and `answer_offer()` (own offer only; accept = written consent, the shift becomes *cover* or *lent* at ≥ 2×; decline is free).
 - `src/lib/cover.ts`: ranks candidates (1 pair partner on a rest day, 2 trained for the station, 3 same station in another branch) and checks each with the rules engine; one offer at a time, 2 h to answer; after a decline or expiry the next candidate **in the branch** is asked automatically. Lending to another company is never automatic: the other branch's manager approves (a GM's own offer counts as approved).
 - Escalation job `runEscalation()` (runs as "ShiftLex (automatic)"): 30 min → reminder SMS, 1 h → auto-offer to candidate 1, 6 h → general manager, evening before 18:00 → SMS to manager + GM; every step is logged and shown as "While you were away". Demo: clock buttons; real use: `/api/cron` called by a scheduler with `CRON_SECRET`.
-- Notifications: Inbox always; SMS in **test mode** (written to the log, not sent), held during 22:00–08:00 unless urgent (cover for today/tomorrow).
+- Notifications: Inbox always; a real **e-mail** "a message is waiting" to people with a login of their own, once e-mail is set up (see "Check: real e-mail"); SMS in **test mode** (written to the log, not sent). E-mail and SMS are held during 22:00–08:00 unless urgent (cover for today/tomorrow).
 - Privacy between branches: a manager sees other branches' people only through `other_branch_candidates()` (name, code, station) and `candidate_shifts()` (shift times) — enough for the Labour Code check, nothing more. A lent worker becomes visible to the receiving branch's manager.
 - Every worker can log in as `<code>@demo.shiftlex.lt` (e.g. b-001@…), password demo-demo.
 

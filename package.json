@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:reset": "node scripts/db-setup.mjs",
     "db:reset:demo": "node scripts/db-setup.mjs --demo",
-    "db:update": "node scripts/db-setup.mjs --update"
+    "db:update": "node scripts/db-setup.mjs --update",
+    "mail:setup": "node scripts/mail-setup.mjs"
   },
   "dependencies": {
     "@netlify/database": "^2.0.1",

@@ -7,11 +7,19 @@ import { asUser, type Query } from './db';
 import { getClock } from './clock';
 import { SYSTEM_USER, runEscalation } from './cover';
 import { mondayReminder } from './busy';
+import { sendDueMail } from './mail';
 
 // One check. null = demo mode, nothing was looked at; otherwise the list of automatic steps that were due.
 export async function escalateIfReal(q: Query): Promise<string[] | null> {
   if ((await getClock(q)).demo) return null;
   return [...await runEscalation(q), ...await mondayReminder(q)];   // + on Mondays: "busy weekend coming?" to the branch managers
+}
+
+// The e-mails that are due ("a message is waiting for you"). Its own step after the check above, so an e-mail service
+// that does not answer can never hold up or undo a reminder or an offer. null = demo mode: no e-mail at all.
+export async function mailIfReal(q: Query): Promise<string[] | null> {
+  if ((await getClock(q)).demo) return null;
+  return sendDueMail(q);
 }
 
 // Off on serverless hosting and while building; ESCALATION_TIMER=off in .env.local switches it off by hand.
@@ -35,6 +43,10 @@ export function startEscalationTimer(everyMs = 60_000) {
       if (mode !== said) console.log(` ✓ Escalation timer: checks every ${everyMs / 1000} s (${mode})`);
       said = mode;
       if (done?.length) console.log(` ✓ Automatic: ${done.join(' · ')}`);
+      if (done !== null) {
+        const mails = await asUser(SYSTEM_USER, mailIfReal);
+        if (mails?.length) console.log(` ✓ E-mail: ${mails.join(' · ')}`);
+      }
     } catch (e) {
       console.error(' ✗ Escalation timer:', (e as Error).message);
     } finally {
