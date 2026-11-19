@@ -204,7 +204,7 @@ Do this in **demo mode** (Schedule → *Switch to demo mode*: pretend today is W
 | **Send request** | "Sent to Roberta. You’ll get an answer here." Friday shows "You asked to leave at 17:00 · waiting for an answer" |
 | **Roberta** → **Schedule** → the **Requests** panel | "Eglė wants to leave at 17:00 on Fri 30 Oct. They chose: don’t pay the missing 4 hours. Jonas can take 17:00–22:00 (their rest day, so double pay)." with **Approve — Jonas takes over**, **Approve — nobody takes over** (grey: the grill would be empty), **Say no**, and under it in grey "Why Jonas? Works at the grill too, free that evening, and within the law’s hours." |
 | **Approve — Jonas takes over** | "Done. Eglė leaves at 17:00, Jonas takes over. Both have been told." On the grid the grill gets a **Shared shift** row: Friday's cell is split "Eglė 10–17 | 17–22 nobody yet" |
-| **Jonas P.** → the offer card | "Can you do Friday 17:00–22:00 at the grill? 5 hours. It’s your rest day, so double pay." **Accept / Decline**, "No reason needed." |
+| **Jonas P.** → the offer card | "Can you do Friday 30 October, 17:00–22:00, at the grill? 5 hours. It’s your rest day, so double pay." (For a shift in another restaurant of the group the card also names that restaurant) **Accept / Decline**, "No reason needed." |
 | **Accept** | Jonas's Friday: "17:00–22:00 · 5 h · double pay · you take over from Eglė". Eglė's Friday: "10:00–17:00 · 6 h · you leave early, Jonas takes over at 17:00" |
 | **Roberta** → **Schedule** | The Friday grill cell: left "Eglė 10–17", right "Jonas 17–22 · 2×"; Eglė's row "10–17 · leaves early", Jonas's row "17–22 · takes over" |
 | **Month end** → October | Eglė: Missing hours "4 unpaid" (10 paid hours became 6: the shorter shift has a 1-hour break, not 2); Jonas: 5 double-pay hours. Nobody had to do anything |
@@ -238,7 +238,7 @@ Afterwards **Switch to real time**. (In the demo data the first suggestion is Jo
 | Click it | Schedule with **Find cover**: 1 Eglė S. (pair partner), 2 Lukas M. (trained for grill), then the grill cooks of restaurants A and C who are off on Thursday (they need their own manager's approval) — each "OK · all rules pass"; the two who work that Thursday are red (R8, already working). Sodra NP-SD2 due Thu 5 Nov |
 | Do nothing: demo clock **+30 min** | "Automatic: reminder for B-GR Thu 29" (SMS to Roberta) |
 | **+30 min** again (09:00) | "Automatic: Offer sent to Eglė S. (B-002)". "While you were away" lists the automatic steps |
-| Log out → **Eglė S.** (a phone-sized window works well) | Offer card "B-GR · Thu 29 · 10:00–22:00 · paid 2× · reply by 11:00", consent text, **Accept / Decline** |
+| Log out → **Eglė S.** (a phone-sized window works well) | Offer card "Can you work Thursday 29 October, 10:00–22:00, at the grill?" · double pay (2×) · reply by 11:00 today, consent text, **Accept / Decline** |
 | **Accept** | "The shift is yours, paid 2×". Thursday shows *B-GR · cover* |
 | Log out → **Roberta** → the grill on Thursday | Covered by Eglė at 2×; timeline: reported sick → reminder → auto-offer → accepted |
 

@@ -1,7 +1,7 @@
 // Sign-up, and the wall between restaurant groups. Tested against the real local database, as the real people.
 // Every test runs inside one transaction that is undone at the end: no account and no restaurant is left behind.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
   const i = line.indexOf('=');
@@ -11,6 +11,7 @@ const { asUser } = await import('./db');
 const { SYSTEM_USER, rankCandidates } = await import('./cover');
 const { DEMO_START } = await import('./clock');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
+vi.setConfig({ testTimeout: 30_000 });   // counting every table as three people takes longer the more weeks a restaurant has planned
 
 // the person the database thinks is asking (the website sets this at the start of every request)
 const who = (q: Q, id: string | null) => q("select set_config('app.user_id', $1, true)", [id ?? '']);

@@ -4,7 +4,7 @@
 //   3 the same station in another branch (lending between companies: the other manager must approve; a GM's offer counts as approved)
 // After a decline or an expired offer, the next candidate IN THE BRANCH is asked automatically. Lending is never automatic.
 import type { Query, Row } from './db';
-import { addDays, dayLabel } from './dates';
+import { addDays, dayLabel, dayMonth } from './dates';
 import { checkWorker, hours, type Violation, type WorkShift } from './rules/rules';
 import { explain } from './rules/messages';
 
@@ -109,15 +109,18 @@ export async function sendOffer(q: Query, coverId: string, workerId: string, act
 
 // SMS + inbox to the worker. Cover for today or tomorrow is urgent, so it goes out even at night.
 async function notifyOffer(q: Query, offerId: string) {
-  const [o] = await q(`select o.*, (o.day <= app_today() + 1) as urgent, to_char(o.expires_at at time zone 'Europe/Vilnius', 'HH24:MI') as reply_by
+  const [o] = await q(`select o.*, (o.day <= app_today() + 1) as urgent, to_char(o.expires_at at time zone 'Europe/Vilnius', 'HH24:MI') as reply_by,
+                         (select w.code from v_workers w where w.id = o.worker_id) as worker_code
                        from offers o where o.id = $1`, [offerId]);
+  // "in branch C": said when the shift is not in the worker's own restaurant
+  const where = o.worker_code && o.worker_code[0] !== o.zone[0] ? ` in branch ${o.zone[0]}` : '';
   const span = `${o.start_time.slice(0, 5)}–${o.end_time.slice(0, 5)}`;
   if (o.takeover_of) {   // the remaining hours of someone who leaves early or comes late
-    await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Can you do ${dayLabel(o.day)} ${span} for ${o.takeover_of}?`,
+    await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Can you do ${dayMonth(o.day)} ${span} for ${o.takeover_of}${where}?`,
       `${Number(o.rate) >= 2 ? 'Double pay (2×)' : 'Normal pay'}. Answer on My week by ${o.reply_by}. No reason needed.`, '/me', o.urgent]);
     return;
   }
-  await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Shift offer: ${o.zone} ${dayLabel(o.day)} ${span}`,
+  await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Shift offer: ${o.zone} ${dayMonth(o.day)} ${span}`,
     `Paid ${o.rate}× (your rest day). Reply by ${o.reply_by}. Declining is free and never counted against you.`, '/me', o.urgent]);
 }
 

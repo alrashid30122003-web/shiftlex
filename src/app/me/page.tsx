@@ -11,7 +11,7 @@ import { kindWord, pay, plain } from '@/lib/words';
 import { LeaveForm } from '@/components/LeaveForm';
 import { LEAVE_COLUMNS, hoursText, weekday, type LeaveRow } from '@/lib/leave';
 import { getClock } from '@/lib/clock';
-import { addDays, dayLabel, hm, holidayName, isoWeek, mondayOf, weekDays, weekRange } from '@/lib/dates';
+import { addDays, dayLabel, dayMonth, hm, holidayName, isoWeek, mondayOf, weekDays, weekRange } from '@/lib/dates';
 import { answerOffer, reportSick, sendLeaveRequest } from './actions';
 
 const time = (t: Date) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
@@ -28,7 +28,8 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
       today, days,
       me: (await q('select code, full_name, station, zone, pair_slot, branch from v_workers where id = $1', [s.workerId]))[0],
       shifts: await q<Shift>('select * from v_shifts where worker_id = $1 and day between $2 and $3', [s.workerId, days[0], days[6]]),
-      offers: await q(`select o.*, (select st.name from stations st join branches b on b.id = st.branch_id where b.letter || '-' || st.code = o.zone) as station
+      offers: await q(`select o.*, (select st.name from stations st join branches b on b.id = st.branch_id where b.letter || '-' || st.code = o.zone) as station,
+                         (select b.name from branches b where b.letter = left(o.zone, 1)) as restaurant
                        from offers o where o.worker_id = $1 and o.status = 'pending' order by o.day`, [s.workerId]),
       // for "Leave early or come late": my coming ordinary shifts, my requests (asked by me, or hours I took over), the branch's breaks
       coming: await q<Shift>("select * from v_shifts where worker_id = $1 and kind = 'planned' and day >= $2 and end_time > start_time order by day limit 30", [s.workerId, today]),
@@ -47,6 +48,11 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
   const canAsk = coming.filter((x) => !asked(x.id));
   const owed = mine.filter((r) => r.status === 'approved' && r.missing === 'makeup' && !r.makeup_shift_id);
   const hm5 = (t: string) => t.slice(0, 5);
+  // An offer names the whole day ("Saturday 21 November": it may be weeks away) and, when the shift is not in the
+  // worker's own restaurant, which restaurant it is. "Reply by" names the day too unless it is today.
+  const fullDay = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const elsewhere = (o: Row) => (o.zone[0] !== me?.branch ? (o.restaurant as string | null) ?? `branch ${o.zone[0]}` : null);
+  const replyBy = (t: Date) => { const day = new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Vilnius' }); return `${time(t)} ${day === today ? 'today' : `on ${dayMonth(day)}`}`; };
   const station = (o: Row) => (o.station ?? (me?.zone === o.zone ? me?.station : null) ?? `${o.zone} station`).toLowerCase();
   const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const offerHours = (o: Row) => (minutes(o.end_time) - minutes(o.start_time)) / 60;
@@ -61,17 +67,17 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
 
         {offers.map((o) => (
           <div key={o.id} className="mb-3 rounded-2xl border-[1.5px] border-[#0B6B5E] bg-[#F4FAF8] px-4 py-3.5">
-            <div className="text-xs font-semibold text-[#0B6B5E]">Shift offer · reply by {time(o.expires_at)}</div>
+            <div className="text-xs font-semibold text-[#0B6B5E]">Shift offer · reply by {replyBy(o.expires_at)}</div>
             {o.takeover_of ? (
               <>
-                <div className="mt-0.5 text-lg font-bold leading-snug">Can you do {weekday(o.day)} {hm(o.start_time)}–{hm(o.end_time)} at the {station(o)}?</div>
+                <div className="mt-0.5 text-lg font-bold leading-snug">Can you do {fullDay(o.day)}, {hm(o.start_time)}–{hm(o.end_time)}, at the {station(o)}{elsewhere(o) ? ` in ${elsewhere(o)}` : ''}?</div>
                 <div className="text-sm">{hoursText(offerHours(o))}. {Number(o.rate) >= 2 ? 'It’s your rest day, so double pay.' : 'It was planned in time, so normal pay.'}</div>
-                <p className="mt-1 text-xs text-[#4B5A53]">You would take over from {o.takeover_of} · {dayLabel(o.day)}.</p>
+                <p className="mt-1 text-xs text-[#4B5A53]">You would take over from {o.takeover_of}.{elsewhere(o) ? ` ${elsewhere(o)} is another restaurant of the group, not your own; your manager agreed that you may help there.` : ''}</p>
               </>
             ) : (
               <>
-                <div className="mt-0.5 text-lg font-bold">{o.zone} · {dayLabel(o.day)} · {hm(o.start_time)}–{hm(o.end_time)}</div>
-                <div className="text-sm">It is your day off, so it is <b>{pay(o.rate)}</b>{o.zone[0] !== me?.branch ? <> · in branch {o.zone[0]}, another restaurant of the group (your manager approved)</> : ''}.</div>
+                <div className="mt-0.5 text-lg font-bold leading-snug">Can you work {fullDay(o.day)}, {hm(o.start_time)}–{hm(o.end_time)}, at the {station(o)}{elsewhere(o) ? ` in ${elsewhere(o)}` : ''}?</div>
+                <div className="text-sm">It is your day off, so it is <b>{pay(o.rate)}</b>{elsewhere(o) ? <>. {elsewhere(o)} is another restaurant of the group, not your own; your manager agreed that you may help there</> : ''}.</div>
                 <p className="mt-2 text-xs text-[#4B5A53]">By accepting I agree in writing to work this extra shift on my day off. Saying no is free and is never counted against me.</p>
               </>
             )}

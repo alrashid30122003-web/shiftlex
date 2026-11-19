@@ -75,7 +75,7 @@ describe('Jonas → Eglė (branch B, grill, Thu 29 Oct)', () => {
 
       // Eglė accepts on her phone → the shift is hers as cover at 2×
       await as(q, 'egle@demo.shiftlex.lt');
-      expect(await inbox(q)).toContain('Shift offer: B-GR Thu 29 10:00–22:00');
+      expect(await inbox(q)).toContain('Shift offer: B-GR Thu 29 Oct 10:00–22:00');
       const [offer] = await q("select id from offers where status = 'pending'");
       expect((await q('select answer_offer($1, true) as r', [offer.id]))[0].r).toBe('accepted');
 
