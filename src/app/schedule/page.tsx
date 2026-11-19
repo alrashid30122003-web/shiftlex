@@ -13,7 +13,7 @@ import { LeaveRequestCard } from '@/components/LeaveCard';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
-import { HOLIDAYS, addDays, dayLabel, isoWeek, longDay, mondayOf, weekChoices, weekDays, weekRange } from '@/lib/dates';
+import { HOLIDAYS, addDays, dayLabel, dayMonth, isoWeek, longDay, mondayOf, weekChoices, weekDays, weekRange } from '@/lib/dates';
 import { WeekJump } from '@/components/WeekJump';
 import { W, pay, plain } from '@/lib/words';
 import { busyDays, daysInRange, groupBusy, lastBusyDay, need, needsSummary, rangeLabel } from '@/lib/busy';
@@ -23,6 +23,14 @@ import { checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
 import { FirstSteps } from '@/components/FirstSteps';
 import { addShift, answerLending, copyBusy, generateWeek, makeUp, moveClock, publishWeek, removeBusy, saveBusy, setClockMode } from './actions';
 
+// What became of a request to lend one of this restaurant's people to another restaurant, in plain words.
+const lendingState = (status: string, approved: boolean, first: string) =>
+  status === 'refused' ? 'refused: nothing changes for ' + first
+    : !approved ? 'no longer needed'
+      : status === 'pending' ? `approved · waiting for ${first}’s answer`
+        : status === 'accepted' ? `approved · ${first} accepted and works there that day`
+          : status === 'declined' ? `approved · ${first} said no`
+            : `approved · ${first} did not answer in time`;
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
 // Everything the cover panel shows for one open shift.
@@ -71,6 +79,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       // lending requests for MY workers, waiting for my approval
       approvals: await q(`select o.id, o.zone, o.day, o.rate, w.full_name, w.code from offers o join v_workers w on w.id = o.worker_id
                           where o.status = 'awaiting_approval' and w.branch_id = $1`, [branch.id]),
+      // … and those that were answered already (the day is still ahead, or it was asked in the last week): the Inbox
+      // message "Approval needed" leads here, and the manager should see what became of it
+      lent: await q<{ id: string; zone: string; day: string; start_time: string; end_time: string; status: string; full_name: string; code: string; approved: boolean }>(
+        `select o.id, o.zone, o.day::text as day, o.start_time::text as start_time, o.end_time::text as end_time, o.status, w.full_name, w.code, o.approved_by is not null as approved
+         from offers o join v_workers w on w.id = o.worker_id
+         where o.tier = 3 and o.status <> 'awaiting_approval' and w.branch_id = $1 and (o.day >= app_today() or o.created_at > app_now() - interval '7 days')
+         order by o.created_at desc limit 8`, [branch.id]),
       // "while you were away": what the system did by itself in this branch during the last 12 hours
       away: await q(`select e.id, e.at, e.what from cover_events e join covers c on c.id = e.cover_id
                      where c.branch_id = $1 and e.automatic and e.at > app_now() - interval '12 hours' order by e.id desc limit 8`, [branch.id]),
@@ -85,7 +100,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, patternCount, workers: own, shifts, checkShifts, week, planned, approvals, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
+  const { clock, monday, days, branch, stations, patternCount, workers: own, shifts, checkShifts, week, planned, approvals, lent, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
   const today = clock.today;
   // people with a shift here who are not active workers of this branch: lent in from another branch, or archived since
   const workers = [...own, ...shifts.filter((x) => x.worker_id && !own.some((w) => w.id === x.worker_id))
@@ -211,6 +226,16 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               <button formAction={answerLending.bind(null, a.id, false)} className="rounded-md border border-[#1F4489] px-3 py-1 text-xs font-semibold text-[#1F4489]">Refuse</button>
             </div>
           ))}
+          {lent.length > 0 && (
+            <div className="mt-2 border-t border-[#DCE3DF] pt-2 text-[#4B5A53]">
+              <div className="text-xs font-semibold">Lending requests that were answered already</div>
+              {lent.map((l) => (
+                <div key={l.id} className="py-0.5">
+                  <b className="text-[#15201B]">{l.full_name}</b> {l.code} → {l.zone} · {dayMonth(l.day)} {l.start_time.slice(0, 5)}–{l.end_time.slice(0, 5)} · {lendingState(l.status, l.approved, l.full_name.split(' ')[0])}
+                </div>
+              ))}
+            </div>
+          )}
         </form>
 
         {owes && (owes.makeup_shift_id

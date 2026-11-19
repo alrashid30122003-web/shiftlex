@@ -11,7 +11,7 @@ const steps = [
   ['Replace', 'When someone is sick, the shift is offered to the best colleague who may legally take it.'],
 ];
 const roles = [
-  ['Worker', 'own shifts, offers, sick report — on the phone'],
+  ['Worker', 'own shifts, offers, sick report — on the website, from any phone'],
   ['Branch manager', 'the restaurant’s schedule, staff and replacements'],
   ['General manager', 'all restaurants, and anything that is still not solved'],
 ];
@@ -25,7 +25,7 @@ export default async function Home() {
       <SiteHeader session={s} current="/" />
       <main className="mx-auto w-full max-w-[880px] flex-1 px-4 py-16 sm:px-8">
         <h1 className="text-[36px] font-bold leading-tight tracking-tight sm:text-[44px]">Restaurant schedules that follow the Labour Code.</h1>
-        <p className="mt-4 max-w-[600px] text-lg text-[#4B5A53]">One website for the whole team: managers plan on a computer, staff check shifts on their phone.</p>
+        <p className="mt-4 max-w-[600px] text-lg text-[#4B5A53]">One website for the whole team: managers plan on a computer, staff check shifts on their phone. Nothing to install: it opens in the browser.</p>
         <div className="mt-7 flex flex-wrap gap-3">
           <Link href={start.href} className="rounded-lg bg-[#0B6B5E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#0A5449]">{start.label}</Link>
           {!s && <Link href="/signup" className="rounded-lg border-[1.5px] border-[#0B6B5E] bg-white px-5 py-3 text-sm font-semibold text-[#0B6B5E] hover:bg-[#E2F2EE]">Sign up your restaurant</Link>}

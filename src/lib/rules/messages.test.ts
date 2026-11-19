@@ -56,6 +56,7 @@ describe('Everyday words (words.ts) and help texts (help.ts)', () => {
   it('the glossary puts the system’s own messages into everyday words, and doing it twice changes nothing', () => {
     const cases: [string, string][] = [
       ['Cover still open: B-GR Thu 29', 'Still nobody on this shift: B-GR Thu 29'],
+      ['Accepted on the phone. Paid 2×.', 'Accepted in ShiftLex. Double pay (2×).'],   // there is no phone app: people answer on the website
       ['Reminder: B-GR Thu 29 still needs a cover', 'Reminder: B-GR Thu 29 still needs a replacement'],
       ['Jonas P. (B-001) reported sick for Thu 29 Oct. Shift B-GR opened.', 'Jonas P. (B-001) reported sick for Thu 29 Oct. Nobody is on shift B-GR yet.'],
       ['Eglė S. (B-002) accepted — written consent, paid 2×.', 'Eglė S. (B-002) accepted — agreed in writing, double pay (2×).'],

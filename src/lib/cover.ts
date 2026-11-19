@@ -101,7 +101,7 @@ export async function sendOffer(q: Query, coverId: string, workerId: string, act
   }
   for (const m of await q('select managers_of($1) as id', [cand.branch_id])) {
     await q('select notify($1, null, $2, $3, $4, true, false)', [m.id, `Approval needed: lend ${cand.full_name} (${cand.code}) to branch ${c.branch}`,
-      `${c.zone} ${dayLabel(c.day)} ${c.start_time.slice(0, 5)}–${c.end_time.slice(0, 5)} at ${rate}×. Approve or refuse on your schedule page.`, `/schedule?branch=${cand.branch}`]);
+      `${c.zone} ${dayLabel(c.day)} ${c.start_time.slice(0, 5)}–${c.end_time.slice(0, 5)} at ${rate}×. Approve or refuse on your schedule page.`, `/schedule?branch=${cand.branch}#requests`]);
   }
   await q('select log_cover($1, $2, $3)', [coverId, `Asked Manager ${cand.branch} to approve lending ${cand.full_name} (${cand.code}).`, automatic]);
   return `Manager ${cand.branch} has been asked to approve lending ${cand.full_name} (${cand.code}).`;
