@@ -1,7 +1,7 @@
 'use server';
 // The login buttons on the staff page: make a login for a worker or a manager, give a new one-time password,
-// switch a login off or on. PostgreSQL decides who may do it (functions create_login, create_manager_login,
-// reset_login, set_login_active) and the website never sees a stored password.
+// change the e-mail address, switch a login off or on. PostgreSQL decides who may do it (functions create_login, create_manager_login,
+// reset_login, change_login_email, set_login_active) and the website never sees a stored password.
 import { refresh } from 'next/cache';
 import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
@@ -23,6 +23,7 @@ export async function loginAction(_before: LoginState, form: FormData): Promise<
       const secret = ([c]: Card[]): LoginState => ({ secret: { name: c.o_name, email: c.o_email, password: c.o_password, until: day(c.o_until) } });
       if (op === 'create') return secret(await q<Card>('select * from create_login($1, $2)', [text('worker'), text('email')]));
       if (op === 'reset') return secret(await q<Card>('select * from reset_login($1)', [text('user')]));
+      if (op === 'email') return secret(await q<Card>('select * from change_login_email($1, $2)', [text('user'), text('email')]));
       if (op === 'manager') {
         // the database shows only the restaurants of the person's own group, so a foreign letter finds nothing
         const [branch] = await q<{ id: string }>('select id from branches where letter = $1', [text('branch')]);

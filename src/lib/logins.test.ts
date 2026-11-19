@@ -290,6 +290,80 @@ describe('forgotten password, switching off, leaving', () => {
   });
 });
 
+describe('a manager changes the e-mail address of a login', () => {
+  const NEXT = 'nauja.kita@logins-test.example';
+  it('the old address stops working, the person is logged out, and a new one-time password comes with the new address', async () => {
+    await undone(async (q) => {
+      const { worker, card } = await newWorkerWithLogin(q);
+      const session = (await logIn(q, MAIL, card.o_password))!;
+      await q('select change_password(null, $1, $2)', [OWN, session.token]);
+      await as(q, 'roberta@demo.shiftlex.lt');
+      const [again] = await q<Card>('select * from change_login_email($1, $2)', [session.id, `  ${NEXT.toUpperCase()} `]);
+      expect(again.o_name).toBe('Nauja Testė');
+      expect(again.o_email).toBe(NEXT);
+      expect(again.o_password).not.toBe(card.o_password);
+      expect(await q('select email, state from logins_of(my_branch()) where worker_id = $1', [worker])).toEqual([{ email: NEXT, state: 'new' }]);
+      expect(await alive(q, session.token)).toBe(false);
+      expect(await logIn(q, MAIL, OWN)).toBeNull();                      // the old address: nobody there any more
+      expect(await logIn(q, NEXT, OWN)).toBeNull();                      // the old password does not move to the new address
+      expect(await logIn(q, NEXT, again.o_password)).not.toBeNull();
+      expect((await q('select my_worker() as w'))[0].w).toBe(worker);    // the same person, with her shifts and history
+      expect(await q('select must_change from my_login()')).toEqual([{ must_change: true }]);
+      // the old address is free: it can be given to somebody else
+      await as(q, 'roberta@demo.shiftlex.lt');
+      const [other] = await q<{ id: string }>("insert into workers (branch_id, full_name) values (my_branch(), 'Kitas Testas') returning id");
+      expect((await q<Card>('select * from create_login($1, $2)', [other.id, MAIL]))[0].o_email).toBe(MAIL);
+      // the general manager reads in the log that it happened and who did it, not the addresses
+      const roberta = (await as(q, 'roberta@demo.shiftlex.lt'))!.id;
+      await as(q, 'lina@demo.shiftlex.lt');
+      expect(await q("select user_id, detail from audit_log where action = 'login.email'")).toEqual([{ user_id: roberta, detail: { for: session.id } }]);
+    });
+  });
+  it('explains what is wrong: the same address, a bad one, one of the demonstration, one that belongs to somebody else', async () => {
+    await undone(async (q) => {
+      const { card } = await newWorkerWithLogin(q);
+      const user = (await logIn(q, MAIL, card.o_password))!.id;
+      await as(q, 'roberta@demo.shiftlex.lt');
+      const [other] = await q<{ id: string }>("insert into workers (branch_id, full_name) values (my_branch(), 'Kitas Testas') returning id");
+      await q('select * from create_login($1, $2)', [other.id, NEXT]);
+      const tries: [string, RegExp][] = [
+        [MAIL.toUpperCase(), /already the e-mail address of this login/],
+        ['not-an-address', /real e-mail address/],
+        ['someone@demo.shiftlex.lt', /belong to the demonstration/],
+        [NEXT, /already belongs to another login/],
+      ];
+      for (const [email, message] of tries) {
+        const error = await refused(q, 'select * from change_login_email($1, $2)', [user, email]);
+        expect(error?.code, email).toBe('SL001');
+        expect(error?.message).toMatch(message);
+      }
+      expect(await logIn(q, MAIL, card.o_password)).not.toBeNull();      // nothing changed
+    });
+  });
+  it('only the people who look after the login may do it, and never for a login of the demonstration', async () => {
+    await undone(async (q) => {
+      const { card } = await newWorkerWithLogin(q);
+      const user = (await logIn(q, MAIL, card.o_password))!.id;          // Nauja herself
+      const notFound = async () => expect((await refused(q, 'select * from change_login_email($1, $2)', [user, NEXT]))?.message).toBe('Login not found.');
+      await notFound();
+      await as(q, 'b-001@demo.shiftlex.lt'); await notFound();           // a colleague
+      await as(q, 'povilas@demo.shiftlex.lt'); await notFound();         // the manager of restaurant C
+      await who(q, null);
+      await q("select sign_up('Kavinė Testas', '', 'Ona Testė', 'owner@logins-test.example', 'four small green apples')");
+      await logIn(q, 'owner@logins-test.example', 'four small green apples'); await notFound();   // another restaurant group
+      await who(q, null); await notFound();                              // nobody logged in
+      // the general manager of the group may; but not for the shared logins, and a manager not for another manager
+      const roberta = (await as(q, 'roberta@demo.shiftlex.lt'))!.id;
+      await as(q, 'povilas@demo.shiftlex.lt');
+      expect((await refused(q, 'select * from change_login_email($1, $2)', [roberta, NEXT]))?.message).toBe('Login not found.');
+      await as(q, 'lina@demo.shiftlex.lt');
+      expect((await refused(q, 'select * from change_login_email($1, $2)', [roberta, NEXT]))?.message).toMatch(/shared login of the demonstration/);
+      expect((await q<Card>('select * from change_login_email($1, $2)', [user, NEXT]))[0].o_email).toBe(NEXT);
+      expect(await as(q, 'roberta@demo.shiftlex.lt')).not.toBeNull();
+    });
+  });
+});
+
 describe('guessing a password is slowed down', () => {
   it('after five wrong passwords for one address, 15 minutes of nothing: not even the right password', async () => {
     await undoneWithOwner(async (q, owner) => {

@@ -1,6 +1,7 @@
 'use client';
 // The "Login" cell of a person on the staff page, and the form for a new manager. After a login is made (or a new
-// one-time password is asked for) a box shows the one-time password ONCE, for the manager to pass on in person.
+// one-time password is asked for, or the e-mail address is changed) a box shows the one-time password ONCE, for the
+// manager to pass on in person.
 import { useActionState, useState } from 'react';
 import { loginAction, type LoginSecret, type LoginState } from './logins';
 
@@ -74,9 +75,16 @@ export function LoginBox({ name, workerId, login }: { name: string; workerId?: s
               <button disabled={pending} className={go}>Create login</button>
             </form>
           )}
+          {own && login.state !== 'off' && (
+            <form action={action} className="mt-1 flex flex-wrap gap-1.5">
+              <input type="hidden" name="op" value="email" /><input type="hidden" name="user" value={login.userId} />
+              <input name="email" type="email" required maxLength={254} aria-label={`New e-mail address of ${name}`} placeholder="new e-mail address" className={`${small} w-44`} />
+              <button disabled={pending} className={plainButton} title="For an address that was typed wrong or has changed. The old address stops working and you get a new one-time password to pass on.">Change e-mail</button>
+            </form>
+          )}
           {own && (
             <div className="mt-1 flex flex-wrap gap-1.5">
-              {/* a login that is switched off gets no new password: switch it on first */}
+              {/* a login that is switched off gets no new password and no new address: switch it on first */}
               {login.state !== 'off' && (
                 <form action={action}><input type="hidden" name="op" value="reset" /><input type="hidden" name="user" value={login.userId} />
                   <button disabled={pending} className={plainButton} title="For someone who forgot their password. The old password stops working.">New one-time password</button></form>
