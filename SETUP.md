@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (154): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (156): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -298,10 +298,28 @@ For the full picture do the two step 4 stories first (Jonas → Eglė, and branc
 | **Demo clock +1 day** three times | "Clock is now Sat 31 Oct 08:00." The Close button turns green |
 | **Close October 2026** | "October 2026 · Branch B is closed. 4 documents were made and sent to accountant@demo.shiftlex.lt (test mode…)". Badge "Closed 31 Oct · Roberta" |
 | **Download** next to "Payroll hours by type (Excel)" | An .xlsx file. It opens in Excel: sheet *Valandos* (hours by type, totals as formulas), *NP-SD2*, *Paskolintos valandos*, *Info*. No money anywhere |
-| **Download** the timesheet, the NP-SD2 list, the lending act | Three PDFs in Lithuanian (žiniaraštis; NP-SD2 pranešimų sąrašas; suteiktų darbo valandų aktas B → C) with signature lines |
+| **Download** the timesheet, the NP-SD2 list, the hours act | Three PDFs in Lithuanian (žiniaraštis; NP-SD2 pranešimų sąrašas; suteiktų darbo valandų perdavimo aktas Nr. B-C-2026-10). The first two have signature lines; the act shows the managers' confirmations instead (see below) |
 | **Schedule** → move or change an October shift (from 31 Oct on) → back to **Month end** | Amber box "Corrections after closing (1)" with what changed and who did it. The stored documents stay as they were |
-| **Povilas** (Manager C) → **Month end** | His own (open) October, and under "Documents from other branches" the lending act B → C. He cannot open branch B's timesheet |
+| **Povilas** (Manager C) → **Month end** | His own (open) October, and in the box "Hours acts between the companies" the act B-C-2026-10 with **Confirm for branch C**. He cannot open branch B's timesheet |
 | **Lina** (General manager) → **Inbox** | "October 2026 · Branch B closed". On Month end she can open A, B and C |
+
+**The hours act between two companies (since 20 Nov 2026).** When a worker of one restaurant works in another, the
+hours go on one act per pair of companies and month, numbered `B-C-2026-10`. It is made when the lending restaurant
+closes the month; its lines are fixed then. Both managers confirm it in ShiftLex.
+
+| Click | You should see |
+|---|---|
+| (after the two step 4 stories and closing October as Roberta) **Month end** → October | In the documents list: "Hours act B-C-2026-10: the paper between the two companies · 10 h lent to Branch C · waiting for Manager B and Manager C". Below: the box **Hours acts between the companies** with **Confirm for branch B** and **Open the PDF** |
+| **Open the PDF** | "SUTEIKTŲ DARBO VALANDŲ PERDAVIMO AKTAS · Nr. B-C-2026-10": one line (2026-10-29, Paulius D., B-004, C-FR, 10:00, 22:00, 10 hours, 2×, DK 144 str., accepted 2026-10-28 08:00), the total, and under "Patvirtinimai" who has confirmed |
+| **Confirm for branch B** | "Confirmed. The act is now waiting for Manager C." The line shows "confirmed by Roberta" with the time |
+| **Povilas** → **Inbox** → "Hours act B-C-2026-10 …" | His Month end page with the same act and **Confirm for branch C** |
+| **Confirm for branch C** | "Confirmed. Both restaurants have now confirmed this act." The PDF now names both managers and the two times |
+| **Lina** → **All branches** → the box **Hours acts between the companies** | Every act of the group with its state; she can confirm in place of a manager, and gets an Inbox message when an act is complete |
+| **Jovita** (Manager A), or any worker | No acts: only the two restaurants of an act and the general manager see it |
+
+The act is made by the same PDF code as the timesheet (`lendingActPdf` in `src/lib/documents.ts`, drawn with pdf-lib);
+there is no HTML template. The record is the table `lending_acts` (migration `20261120030000_lending_acts`), the
+confirmation the function `confirm_act`, the pages use `src/components/ActsList.tsx`, the PDF comes from `/acts/<id>`.
 
 Still to come in step 5: requests with PDF, the deadlines list, the document vault.
 
@@ -348,7 +366,7 @@ Still to come in step 5: requests with PDF, the deadlines list, the document vau
 - `src/lib/timesheet.ts` (pure, tested): one line per worker — hours at 1×, 2×, 1.5×, lent hours, sick days split employer (first 2 days of a sick period) / Sodra (from day 3), leave days, total, average per week with the R4 check (≤ 48 h, Art. 114(1), 119(3)). Hours only, never money.
 - `src/lib/documents.ts`: the files. PDFs in Lithuanian with pdf-lib and the DejaVu Sans font (all Lithuanian letters): *darbo laiko apskaitos žiniaraštis*, *NP-SD2 pranešimų sąrašas*, *suteiktų darbo valandų aktas* (one per company that received hours). Excel with exceljs: hours by type with totals as formulas, NP-SD2, lent hours.
 - `src/lib/month.ts`: loads the month for a branch and closes it — allowed from the last day of the month, once; stores the files; records that they went to the accountant (email is in test mode: recorded, not sent); tells the general manager.
-- `src/app/month` (page + Close button), `src/app/documents/[id]` (download; the database decides who may read a file). The receiving branch's manager can read the lending act, nothing else of the other branch.
+- `src/app/month` (page + Close button), `src/app/documents/[id]` (download; the database decides who may read a file). The receiving branch's manager can read the hours act (`src/app/acts/[id]`), nothing else of the other branch.
 - Open questions marked `VERIFY` in the code: how a "sick period" is counted, the official content of NP-SD2, the legal form of the lending act.
 
 **Work patterns (15 Nov 2026) — any restaurant's schedule, not only the 4/3 rotation**

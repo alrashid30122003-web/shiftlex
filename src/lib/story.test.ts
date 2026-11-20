@@ -19,6 +19,8 @@ const { BUSY_REMINDER_TITLE, busyDays, lastBusyDay, mondayReminder, need, remove
 const { addDays, dayLabel } = await import('./dates');
 const { LEAVE_COLUMNS, addMakeup, approveLeave, refuseLeave, uncovered, waitingCards } = await import('./leave');
 const { loadMonth } = await import('./month');
+const { actStatus, loadActs } = await import('./acts');
+const { lendingActPdf } = await import('./documents');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
 
@@ -147,7 +149,7 @@ describe('who may do what', () => {
 });
 
 describe('Month end: October closes (branch B)', () => {
-  it('after both stories Roberta closes October: 4 documents, the Excel opens, later changes are corrections', async () => {
+  it('after both stories Roberta closes October: 3 files and one hours act, the Excel opens, later changes are corrections', async () => {
     await story(async (q) => {
       // story 1: Jonas sick on Thursday, Eglė covers at 2×
       await as(q, 'b-001@demo.shiftlex.lt');
@@ -180,7 +182,16 @@ describe('Month end: October closes (branch B)', () => {
       expect(await closeMonth(q, who, 'B', '2026-10')).toContain('is closed. 4 documents were made and sent to accountant@demo.shiftlex.lt');
       expect(await closeMonth(q, who, 'B', '2026-10')).toContain('already closed');
       const docs = await q("select kind, filename, mime, content from documents where month = '2026-10-01' order by kind");
-      expect(docs.map((d) => d.kind)).toEqual(['lending-act', 'np-sd2', 'payroll', 'timesheet']);
+      expect(docs.map((d) => d.kind)).toEqual(['np-sd2', 'payroll', 'timesheet']);
+
+      // exactly one hours act, B → C, with one line: Paulius's Thursday in branch C, 10 paid hours (12 at work, 2 h unpaid
+      // break) at double pay, and the time he accepted it in ShiftLex
+      const acts = await loadActs(q);
+      expect(acts.map((a) => [a.number, a.from.letter, a.to.letter, a.month, a.hours])).toEqual([['B-C-2026-10', 'B', 'C', '2026-10', 10]]);
+      expect(acts[0].lines).toEqual([{ day: '2026-10-29', code: 'B-004', name: 'Paulius D.', zone: 'C-FR', start: '10:00', end: '22:00', hours: 10, rate: 2, accepted: '2026-10-28 08:00' }]);
+      expect(actStatus(acts[0])).toBe('waiting for Manager B and Manager C');
+      expect(Buffer.from((await lendingActPdf(acts[0])).slice(0, 5)).toString()).toBe('%PDF-');
+      expect(await inbox(q)).toContain('Hours act B-C-2026-10: your confirmation is needed');
       expect(docs.filter((d) => d.mime === 'application/pdf').every((d) => d.content.subarray(0, 5).toString() === '%PDF-')).toBe(true);
 
       // the Excel opens and has the story in it: hours by type, never money
@@ -201,11 +212,68 @@ describe('Month end: October closes (branch B)', () => {
       const corrections = await q('select what, actor from corrections');
       expect(corrections).toEqual([{ what: 'B-BU Fri 30 Oct: 1.0× → 2.0×', actor: 'Roberta' }]);
 
-      // who may read what: Manager C sees only the act about the hours his branch received; the GM was told
+      // Roberta confirms for the restaurant that lent: the act now waits for Manager C, who is told
+      expect((await q('select confirm_act($1, $2) as now', [acts[0].id, 'from']))[0].now).toBe('waiting for Manager C');
+      await q('savepoint again');
+      await expect(q('select confirm_act($1, $2)', [acts[0].id, 'from'])).rejects.toThrow(/confirmed the act already/);   // only once
+      await q('rollback to savepoint again');
+      await q('savepoint other_side');
+      await expect(q('select confirm_act($1, $2)', [acts[0].id, 'to'])).rejects.toThrow(/Only the manager of that restaurant/);   // not for branch C
+      await q('rollback to savepoint other_side');
+
+      // who may read what: Manager C sees none of branch B's files, but the act about the hours his branch received
       await q("select set_config('app.user_id', $1, true)", [povilas]);
-      expect((await q('select kind from documents')).map((d) => d.kind)).toEqual(['lending-act']);
+      expect((await q('select kind from documents')).map((d) => d.kind)).toEqual([]);
+      const [his] = await loadActs(q);
+      expect([his.number, actStatus(his), his.fromConfirmed?.by]).toEqual(['B-C-2026-10', 'waiting for Manager C', 'Roberta']);
+      expect(await inbox(q)).toEqual(expect.arrayContaining(['Hours act B-C-2026-10: your confirmation is needed']));
+      expect((await q('select confirm_act($1, $2) as now', [his.id, 'to']))[0].now).toBe('confirmed by both');
+      const [done] = await loadActs(q, { id: his.id });
+      expect([actStatus(done), done.fromConfirmed?.by, done.toConfirmed?.by]).toEqual(['confirmed by both', 'Roberta', 'Povilas']);
+      expect(done.toConfirmed?.at).toBe('2026-10-31 18:00');                 // the demo clock at that moment
+      // nobody changes an act directly, and it cannot be made twice
+      expect(await q("update lending_acts set hours = 99 returning id").catch((e: Error) => e.message)).toMatch(/permission denied/);
+    });
+  });
+
+  it('an hours act is seen only by its two restaurants and their general manager', async () => {
+    await story(async (q) => {
+      // branch C borrows Paulius for Thursday; Roberta closes October for branch B
+      await as(q, 'c-003@demo.shiftlex.lt');
+      const open = (await q('select report_sick($1) as id', [await shiftOf(q, 'C-003', '2026-10-29')]))[0].id;
+      const povilas = await as(q, 'povilas@demo.shiftlex.lt');
+      const [cover] = await q('select id from covers where open_shift_id = $1', [open]);
+      const paulius = (await rankCandidates(q, cover.id)).find((c) => c.code === 'B-004')!;
+      await sendOffer(q, cover.id, paulius.id, { userId: povilas, role: 'manager' });
+      const roberta = await as(q, 'roberta@demo.shiftlex.lt');
+      await approveOffer(q, (await q("select id from offers where status = 'awaiting_approval'"))[0].id, true, { userId: roberta, role: 'manager' });
+      await as(q, 'b-004@demo.shiftlex.lt');
+      await q('select answer_offer((select id from offers where status = $1), true)', ['pending']);
+      await q("select set_config('app.user_id', $1, true)", [roberta]);
+      await clock(q, 3 * 24 * 60 + 10 * 60);
+      await closeMonth(q, { userId: roberta, name: 'Roberta' }, 'B', '2026-10');
+      const [act] = await loadActs(q);
+
+      // Manager A has nothing to do with it; a worker sees no acts at all, not even Paulius whose hours they are
+      for (const outsider of ['jovita@demo.shiftlex.lt', 'b-004@demo.shiftlex.lt', 'egle@demo.shiftlex.lt']) {
+        await as(q, outsider);
+        expect(await loadActs(q), outsider).toEqual([]);
+        await q('savepoint attempt');
+        await expect(q('select confirm_act($1, $2)', [act.id, 'to']), outsider).rejects.toThrow('Act not found.');
+        await q('rollback to savepoint attempt');
+      }
+      // a restaurant group that signed up by itself sees nothing of it
+      await q("select set_config('app.user_id', '', true)");
+      await q("select sign_up('Kavinė Testas', '', 'Ona Testė', 'owner@acts-test.example', 'four small green apples')");
+      const [{ token }] = await q("select login('owner@acts-test.example', 'four small green apples') as token");
+      await q("select set_config('app.user_id', $1, true)", [(await q('select user_for_session($1) as id', [token]))[0].id]);
+      expect(await loadActs(q)).toEqual([]);
+      // the general manager of the group sees it and may confirm in place of either manager; then she is told it is complete
       await as(q, 'lina@demo.shiftlex.lt');
-      expect(await inbox(q)).toContain('October 2026 · Branch B closed');
+      expect((await loadActs(q)).map((a) => a.number)).toEqual(['B-C-2026-10']);
+      expect((await q('select confirm_act($1, $2) as now', [act.id, 'to']))[0].now).toBe('waiting for Manager B');
+      expect((await q('select confirm_act($1, $2) as now', [act.id, 'from']))[0].now).toBe('confirmed by both');
+      expect(await inbox(q)).toContain('Hours act B-C-2026-10: confirmed by both restaurants');
     });
   });
 });

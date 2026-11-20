@@ -21,11 +21,23 @@ describe('month-end documents', () => {
     expect(monthLt('2026-10')).toBe('2026 m. spalio mėn.');
   });
 
-  it('the three PDFs are real PDF files', async () => {
+  it('the timesheet and the Sodra list are real PDF files', async () => {
     expect(isPdf(await timesheetPdf(meta, rows, totals(rows)))).toBe(true);
     expect(isPdf(await npSd2Pdf(meta, sick))).toBe(true);
     expect(isPdf(await npSd2Pdf(meta, []))).toBe(true);                       // a month with nobody sick
-    expect(isPdf(await lendingActPdf(meta, 'UAB [Company B] (Branch B)', 'UAB [Company C] (Branch C)', lending))).toBe(true);
+  });
+
+  it('the hours act is a PDF at every stage: nobody has confirmed, one side, both sides, and with no lines', async () => {
+    const act = {
+      id: 'x', number: 'B-C-2026-10', month: '2026-10', hours: 10, created: '2026-10-31 18:00',
+      from: { letter: 'B', name: 'Branch B', company: 'UAB [Company B]' }, to: { letter: 'C', name: 'Branch C', company: 'UAB [Company C]' },
+      lines: [{ day: '2026-10-29', code: 'B-004', name: 'Paulius D.', zone: 'C-FR', start: '10:00', end: '22:00', hours: 10, rate: 2, accepted: '2026-10-28 08:00' }],
+      fromConfirmed: null as null | { at: string; by: string }, toConfirmed: null as null | { at: string; by: string },
+    };
+    expect(isPdf(await lendingActPdf(act))).toBe(true);
+    expect(isPdf(await lendingActPdf({ ...act, fromConfirmed: { at: '2026-10-31 18:05', by: 'Roberta' } }))).toBe(true);
+    expect(isPdf(await lendingActPdf({ ...act, fromConfirmed: { at: '2026-10-31 18:05', by: 'Roberta' }, toConfirmed: { at: '2026-11-02 09:00', by: 'Povilas' } }))).toBe(true);
+    expect(isPdf(await lendingActPdf({ ...act, lines: [], hours: 0 }))).toBe(true);
   });
 
   it('the Excel opens: hours by type per worker, totals, NP-SD2 and lent hours — and no money', async () => {

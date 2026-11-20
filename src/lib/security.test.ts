@@ -1,7 +1,7 @@
 // Security tests against the real local database (needs PostgreSQL running and `npm run db:reset` done once).
 // They prove the rules live in the database: whatever the website asks, PostgreSQL only returns what the role may see.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
   const i = line.indexOf('=');
@@ -22,6 +22,10 @@ async function idFor(email: string, password = 'demo-demo') {
 async function andUndo(userId: string, work: Parameters<typeof asUser>[1]) {
   await expect(asUser(userId, async (q) => { await work(q); throw new Error('undo'); })).rejects.toThrow('undo');
 }
+
+// Adding a worker waits when another test file is adding one to the same restaurant at that moment (the next code
+// is given one at a time), so these tests get more time than the usual 5 seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe('logging in', () => {
   it('accepts the right password and refuses a wrong one', async () => {

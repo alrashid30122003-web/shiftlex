@@ -9,6 +9,8 @@ import { W, pay, plain } from '@/lib/words';
 import { dayLabel } from '@/lib/dates';
 import { isMonth, loadMonth, monthLabel } from '@/lib/month';
 import { closeMonthAction, nextDay } from './actions';
+import { ActsList } from '@/components/ActsList';
+import { actStatus } from '@/lib/acts';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 const shift = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 7);
@@ -139,6 +141,13 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
                     <a href={`/documents/${d.id}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Download</a>
                   </li>
                 ))}
+                {/* the hours acts for the people this restaurant lent: part of what the accountant gets */}
+                {m.acts.filter((a) => a.from.letter === letter).map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span><b>Hours act {a.number}: the paper between the two companies</b> <span className="text-xs text-[#4B5A53]">· {a.hours} h lent to {a.to.name} · {actStatus(a)}</span></span>
+                    <a href={`/acts/${a.id}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Download</a>
+                  </li>
+                ))}
               </ul>
             </>
           ) : (
@@ -146,7 +155,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
               <input type="hidden" name="branch" value={letter} /><input type="hidden" name="month" value={m.month} />
               <div className="text-sm">
                 <div className="font-bold">Close {monthLabel(m.month)}</div>
-                <div className="text-[#4B5A53]">Makes the papers for the accountant: the timesheet (PDF), the hours for payroll (Excel), the list of sick-leave notices for Sodra (NP-SD2){m.lentOut.length ? ' and the paper for lent hours' : ''}. They are kept here and sent to {m.accountant}. After that, any change to this month is written down as a correction.</div>
+                <div className="text-[#4B5A53]">Makes the papers for the accountant: the timesheet (PDF), the hours for payroll (Excel), the list of sick-leave notices for Sodra (NP-SD2){m.lentOut.length ? ' and the hours act for lent hours (both managers confirm it afterwards)' : ''}. They are kept here and sent to {m.accountant}. After that, any change to this month is written down as a correction.</div>
                 {!canClose && <div className="mt-1 font-semibold text-[#7A4B00]">Can be closed from {dayLabel(m.to)}, the last day of the month. Today is {dayLabel(m.today)}.</div>}
               </div>
               <span className="flex items-center gap-2">
@@ -156,6 +165,14 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             </form>
           )}
         </section>
+
+        {m.acts.length > 0 && (
+          <section id="acts" className="mt-5 rounded-xl border border-[#DCE3DF] bg-white p-4">
+            <h2 className="font-bold">Hours acts between the companies</h2>
+            <p className="text-xs text-[#4B5A53]">One act for each restaurant that people were lent to this month. The manager of the restaurant that lent and the manager of the restaurant that received both confirm it here; the PDF shows who has confirmed.</p>
+            <ActsList acts={m.acts} mayConfirm={(l) => s.role === 'gm' || l === letter} backTo={`/month?branch=${letter}&month=${m.month}#acts`} />
+          </section>
+        )}
 
         {m.documents.length > 0 && !m.closed && (
           <section className="mt-5 rounded-xl border border-[#DCE3DF] bg-white p-4 text-sm">

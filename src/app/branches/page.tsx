@@ -6,6 +6,8 @@ import { Header } from '@/components/Header';
 import { Help } from '@/components/Help';
 import { Guide } from '@/components/Guide';
 import { addRestaurant } from './actions';
+import { ActsList } from '@/components/ActsList';
+import { loadActs } from '@/lib/acts';
 import { W, plain } from '@/lib/words';
 import { getClock } from '@/lib/clock';
 import { dayLabel, isoWeek, mondayOf, weekDays } from '@/lib/dates';
@@ -33,8 +35,10 @@ export default async function Branches({ searchParams }: { searchParams: Promise
                         where d.done_at is null order by d.due`),
     activity: await q(`select e.id, e.at, e.what, e.actor, e.automatic, b.letter from cover_events e join covers c on c.id = e.cover_id
                        join branches b on b.id = c.branch_id order by e.id desc limit 10`),
+    // the hours acts between the companies of the group, newest month first
+    acts: await loadActs(q),
   }; });
-  const { today, clock, week, branches, shifts, workers, covers, approvals, deadlines, activity } = data;
+  const { today, clock, week, branches, shifts, workers, covers, approvals, deadlines, activity, acts } = data;
   const permits = workers.filter((w) => w.citizenship === 'NONEU' && w.permit_expires && daysLeft(w.permit_expires, today) < 122)
     .sort((a, b) => a.permit_expires.localeCompare(b.permit_expires));
   const attention = covers.length + approvals.length + deadlines.length + permits.length;
@@ -109,6 +113,13 @@ export default async function Branches({ searchParams }: { searchParams: Promise
             </ol>
           </section>
         </div>
+        <section id="acts" className="mt-6 rounded-xl border border-[#DCE3DF] bg-white p-4">
+          <h2 className="font-bold">Hours acts between the companies {acts.some((a) => !a.fromConfirmed || !a.toConfirmed) && <span className="ml-1 rounded-full bg-[#FFF1D6] px-2 py-px text-xs text-[#7A4B00]">{acts.filter((a) => !a.fromConfirmed || !a.toConfirmed).length} waiting</span>}</h2>
+          <p className="text-xs text-[#4B5A53]">When a worker of one restaurant works a shift in another, the hours go on one act per pair of companies and month. It is made when the lending restaurant closes the month, and both managers confirm it. You can confirm in place of a manager.</p>
+          {acts.length === 0 && <p className="mt-2 text-sm text-[#4B5A53]">No acts yet. The first one appears when a restaurant that lent somebody closes its month.</p>}
+          <ActsList acts={acts} mayConfirm={() => true} backTo="/branches#acts" showMonth />
+        </section>
+
         <details className="mt-6 rounded-xl border border-[#DCE3DF] bg-white p-4">
           <summary className="cursor-pointer font-bold">+ Add a restaurant</summary>
           <form action={addRestaurant} className="mt-3 flex flex-wrap items-end gap-3 text-sm">

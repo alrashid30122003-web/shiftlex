@@ -7,8 +7,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SickDay, TimesheetRow, Totals } from './timesheet';
 
+import type { Act } from './acts';
 export type DocMeta = { company: string; branchName: string; letter: string; month: string; closedAt: string; closedBy: string };
-export type LendingLine = { day: string; code: string; name: string; zone: string; hours: number; rate: number; from: string; to: string };
+export type LendingLine = { day: string; code: string; name: string; zone: string; hours: number; rate: number; from: string; to: string;
+  shiftId?: string; start?: string; end?: string };   // the shift itself and its times, for the hours act
 export type SickLine = SickDay & { due: string };
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -28,7 +30,8 @@ function fontFile(name: string) {
 }
 
 type Table = { head: string[]; rows: string[][]; widths: number[]; right?: number[]; boldLast?: boolean };
-type Doc = { title: string; subtitle: string; intro: string[]; table: Table; empty?: string; signatures: string[]; footer: string; landscape?: boolean };
+// `closing` = lines written under the table as they are (the confirmations of an act), in place of signature lines
+type Doc = { title: string; subtitle: string; intro: string[]; table: Table; empty?: string; signatures: string[]; closing?: string[]; footer: string; landscape?: boolean };
 
 // One simple page layout for every PDF: title, a few lines, one table, signature lines, footer.
 async function pdf(doc: Doc): Promise<Uint8Array> {
@@ -90,6 +93,10 @@ async function pdf(doc: Doc): Promise<Uint8Array> {
   if (doc.table.rows.length === 0 && doc.empty) { y -= 6; write(doc.empty, margin + 4, 8.5, regular, grey); y -= 14; }
   y -= 26;
   for (const s of doc.signatures) { write(`${s}: ____________________________   (vardas, pavardė, parašas)`, margin, 9); y -= 26; }
+  for (const line of doc.closing ?? []) {
+    if (y - 16 < margin + 30) { page = out.addPage([w, h]); y = h - margin; }
+    write(line, margin, 9, line.endsWith(':') ? bold : regular); y -= 16;
+  }
   out.getPages().forEach((p, i, all) => p.drawText(`${doc.footer} · ${i + 1} / ${all.length}`, { x: margin, y: 24, size: 7.5, font: regular, color: grey }));
   return out.save();
 }
@@ -134,21 +141,34 @@ export function npSd2Pdf(m: DocMeta, sick: SickLine[]) {
   });
 }
 
-// The act between two companies for hours worked by lent staff: hours only, no money.
-// VERIFY: the legal form of lending staff between companies is outside this thesis; the act only records the hours.
-export function lendingActPdf(m: DocMeta, lender: string, receiver: string, lines: LendingLine[]) {
-  const total = lines.reduce((n, l) => n + l.hours, 0);
+// The hours hand-over act between two companies for the hours worked by lent staff: hours only, no money.
+// One act per pair "lent → received" and month, numbered B-C-2026-10. Every lent shift of the month is one line, with
+// the time the worker accepted it in ShiftLex; then the totals, and what each of the two managers confirmed and when.
+// The text is Lithuanian (it goes to the accountant). VERIFY: the legal form of lending staff between companies is
+// outside this thesis; the act only records the hours. VERIFY: the article named as the ground for double pay.
+export function lendingActPdf(a: Act) {
+  const waits = (letter: string) => `laukiama ${letter} padalinio vadovo patvirtinimo`;
+  const state = a.fromConfirmed && a.toConfirmed ? 'patvirtino abi šalys'
+    : a.fromConfirmed ? waits(a.to.letter) : a.toConfirmed ? waits(a.from.letter) : `${waits(a.from.letter)} ir ${waits(a.to.letter)}`;
+  const side = (c: Act['fromConfirmed'], letter: string) => (c ? `patvirtino ${c.by}, ${c.at}` : waits(letter));
   return pdf({
-    title: 'SUTEIKTŲ DARBO VALANDŲ AKTAS',
-    subtitle: monthLt(m.month),
-    intro: [`Darbuotojus suteikė: ${lender}`, `Darbuotojus priėmė: ${receiver}`,
-      'Aktas patvirtina kitos įmonės padalinyje dirbtas valandas. Sumos eurais nenurodomos.'],
+    title: 'SUTEIKTŲ DARBO VALANDŲ PERDAVIMO AKTAS',
+    subtitle: `Nr. ${a.number} · ${monthLt(a.month)}`,
+    intro: [`Darbuotojus suteikė: ${a.from.company} (${a.from.name})`, `Darbuotojus priėmė: ${a.to.company} (${a.to.name})`,
+      'Aktas patvirtina kitos įmonės padalinyje dirbtas valandas. Sumos eurais nenurodomos.', `Būsena: ${state}.`],
+    landscape: true,
     table: {
-      head: ['Data', 'Kodas', 'Darbuotojas', 'Zona', 'Valandos', 'Tarifas'], widths: [85, 55, 170, 65, 70, 65], right: [4, 5], boldLast: true,
-      rows: [...lines.map((l) => [l.day, l.code, l.name, l.zone, num(l.hours), `${num(l.rate)}×`]), ['', '', 'Iš viso', '', num(total), '']],
+      head: ['Data', 'Darbuotojas', 'Kodas', 'Zona', 'Nuo', 'Iki', 'Valandos', 'Tarifas', 'Pagrindas', 'Priimta sistemoje'],
+      widths: [70, 160, 52, 52, 46, 46, 60, 52, 100, 124], right: [6, 7], boldLast: true,
+      rows: [...a.lines.map((l) => [l.day, l.name, l.code, l.zone, l.start, l.end, num(l.hours), `${num(l.rate)}×`, l.rate >= 2 ? 'DK 144 str.' : '–', l.accepted ?? '–']),
+        ['', 'Iš viso', '', '', '', '', num(a.hours), '', '', '']],
     },
-    signatures: ['Suteikė (vadovas)', 'Priėmė (vadovas)'],
-    footer: footer(m),
+    empty: 'Šį mėnesį suteiktų valandų nebuvo.',
+    signatures: [],
+    closing: ['Patvirtinimai:', `Suteikė (${a.from.letter} padalinio vadovas): ${side(a.fromConfirmed, a.from.letter)}`,
+      `Priėmė (${a.to.letter} padalinio vadovas): ${side(a.toConfirmed, a.to.letter)}`,
+      'Patvirtinimai užfiksuoti sistemoje ShiftLex, kiekvienam vadovui prisijungus savo vardu.'],
+    footer: `Aktas sudarytas ${a.created} · sugeneravo ShiftLex`,
   });
 }
 
