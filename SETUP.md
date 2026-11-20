@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (156): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (169): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -336,6 +336,25 @@ The same people may open them as the act and the Month end page themselves. Chec
 print the three pages to PDF: one A4 page each. Other browsers were not tried.
 
 Still to come in step 5: requests with PDF, the deadlines list, the document vault.
+
+## Check: the worker's page opens on the next shift (20 Nov 2026)
+
+The worker's page (**My week**) is made for a phone. It opens with one big green card, then the week.
+
+| Do this | You should see |
+|---|---|
+| Log in as **Eglė** (worker) | The card **Your next shift** with the day in big letters, then the hours and the station ("Fri 30 Oct", "10:00–22:00 · Grill"). On a working day before the shift it says "Your shift today", during the shift "You are at work now" |
+| Log in as **Roberta** → **Schedule** → week 44 (already sent to workers) → change the hours of one of Eglė's coming shifts, then log in as Eglė again | A yellow label on the card and on that day: **Changed by Roberta on 28 Oct** |
+| As Roberta, remove one of Eglė's coming shifts in week 44; back as Eglė | That day says "Day off" with the yellow label "Changed by Roberta on … · you are not planned on this day any more" |
+| A week that was NOT sent to workers yet, changed by the manager | No label: a draft may change freely |
+
+How it works: the database itself notes who changed a shift and when (trigger `mark_shift_change`, migration
+`20261120040000_shift_changes`, the 22nd), but only for a manager's or general manager's own change in a week that was
+already sent, and only when the person, the day, the hours, the station or the kind of day changed. What a worker does
+herself (reporting sick, accepting an offer) is not marked. A shift that was taken away is not the worker's any more,
+so she cannot read it; the function `my_removed_days` tells her only the day, the time and the manager's name. The
+"next shift" rule is `nextShift` in `src/lib/worker.ts`; both are tested in `src/lib/worker.test.ts`. The worker is
+not sent a message about a change yet: the label is seen when the page is opened.
 
 ## If something goes wrong
 

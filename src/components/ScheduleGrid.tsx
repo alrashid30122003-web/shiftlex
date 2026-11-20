@@ -7,7 +7,9 @@ import { explain } from '@/lib/rules/messages';
 import { W, kindWord, pay, plain } from '@/lib/words';
 import { shortSpan, type LeaveRow } from '@/lib/leave';
 
-export type Shift = { id: string; day: string; start_time: string; end_time: string; kind: string; rate: number; note: string | null; station_id: string; station: string; station_code: string; zone: string; worker_id: string | null; worker: string | null; worker_code: string | null; break_minutes?: number };
+export type Shift = { id: string; day: string; start_time: string; end_time: string; kind: string; rate: number; note: string | null; station_id: string; station: string; station_code: string; zone: string; worker_id: string | null; worker: string | null; worker_code: string | null; break_minutes?: number;
+  // set by the database when a manager changed the shift after the week was sent to workers
+  changed_at?: Date | string | null; changed_by?: string | null };
 export type Worker = { id: string; code: string; full_name: string; station_id: string | null; pattern?: string | null; pattern_week?: number; tag?: string; weekName?: string | null };
 export type Station = { id: string; code: string; name: string; sort: number; headcount?: number };
 

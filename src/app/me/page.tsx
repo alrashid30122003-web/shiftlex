@@ -13,6 +13,7 @@ import { LEAVE_COLUMNS, hoursText, weekday, type LeaveRow } from '@/lib/leave';
 import { getClock } from '@/lib/clock';
 import { addDays, dayLabel, dayMonth, hm, holidayName, isoWeek, mondayOf, weekChoices, weekDays, weekRange } from '@/lib/dates';
 import { WeekJump } from '@/components/WeekJump';
+import { changedOn, nextShift } from '@/lib/worker';
 import { answerOffer, reportSick, sendLeaveRequest } from './actions';
 
 const time = (t: Date) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
@@ -22,11 +23,16 @@ const time = (t: Date) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-dig
 export default async function MyWeek({ searchParams }: { searchParams: Promise<{ msg?: string; sick?: string; week?: string; request?: string }> }) {
   const s = await requireRole('worker');
   const params = await searchParams;
-  const { today, days, me, shifts, offers, coming, requests, breaks, closedOnHolidays, span } = await asUser(s.userId, async (q) => {
+  const { today, now, days, me, shifts, upcoming, gone, offers, coming, requests, breaks, closedOnHolidays, span } = await asUser(s.userId, async (q) => {
     const { today } = await getClock(q);
     const days = weekDays(mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(params.week ?? '') ? params.week! : today));
     return {
       today, days,
+      now: (await q<{ t: string }>("select to_char(app_now() at time zone 'Europe/Vilnius', 'HH24:MI') as t"))[0].t,
+      // for the card "Your next shift": my working shifts from yesterday on (a night shift may still be running)
+      upcoming: await q<Shift>("select * from v_shifts where worker_id = $1 and day >= $2::date - 1 and kind in ('planned', 'cover', 'lent') order by day, start_time limit 8", [s.workerId, today]),
+      // days of this week on which a manager took my shift away after the week was sent
+      gone: await q<{ day: string; by: string; at: Date }>('select o_day::text as day, o_by as by, o_at as at from my_removed_days($1, $2)', [days[0], days[6]]),
       me: (await q('select code, full_name, station, zone, pair_slot, branch from v_workers where id = $1', [s.workerId]))[0],
       shifts: await q<Shift>('select * from v_shifts where worker_id = $1 and day between $2 and $3', [s.workerId, days[0], days[6]]),
       offers: await q(`select o.*, (select st.name from stations st join branches b on b.id = st.branch_id where b.letter || '-' || st.code = o.zone) as station,
@@ -60,14 +66,41 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
   const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const offerHours = (o: Row) => (minutes(o.end_time) - minutes(o.start_time)) / 60;
   const h = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} h`;
+  // The yellow label: a manager changed this shift after the week was sent to workers. Not shown where the worker
+  // asked for the change herself (leave early / come late, taking over hours): those lines explain themselves.
+  const changed = (x: Shift) => (x.changed_by && x.changed_at && x.kind !== 'sick' && asked(x.id)?.status !== 'approved' && !tookOver(x.id)
+    ? `Changed by ${x.changed_by} on ${changedOn(x.changed_at)}` : null);
+  const next = nextShift(upcoming, today, now);
+  const restaurantOf = (x: Shift) => (x.zone[0] !== me?.branch ? s.branches.find((b) => b.letter === x.zone[0])?.name ?? `branch ${x.zone[0]}` : null);
+  const yellow = 'mt-1.5 inline-block rounded-md bg-[#FFF1D6] px-2 py-0.5 text-xs font-semibold text-[#7A4B00]';
 
   return (
     <>
       <Header session={s} current="/me" />
       <main className="mx-auto w-full max-w-[480px] px-4 py-5">
-        <Guide role="worker" />
         {params.msg && <p className="mb-3 rounded-xl border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-3 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
+        {/* the first thing a worker wants to know: when do I work next, and where */}
+        {next ? (
+          <section className="mb-3 rounded-2xl bg-[#0B6B5E] px-5 py-4 text-white">
+            <div className="text-[13px] font-semibold text-[#CDE9E2]">{next.when === 'now' ? 'You are at work now' : next.when === 'today' ? 'Your shift today' : next.when === 'tomorrow' ? 'Your next shift · tomorrow' : 'Your next shift'}</div>
+            <div className="mt-1 text-[28px] font-bold leading-tight">{dayMonth(next.shift.day)}</div>
+            <div className="text-[22px] font-semibold leading-snug">{hm(next.shift.start_time)}–{hm(next.shift.end_time)} · {next.shift.station}</div>
+            {restaurantOf(next.shift) && <div className="mt-0.5 text-sm">in {restaurantOf(next.shift)}, not your own restaurant</div>}
+            {next.shift.rate > 1 && <div className="mt-0.5 text-sm font-semibold">{pay(next.shift.rate)}</div>}
+            {changed(next.shift) && <div><span className={yellow}>{changed(next.shift)}</span></div>}
+            {!days.includes(next.shift.day) && <a href={`/me?week=${mondayOf(next.shift.day)}`} className="mt-2 inline-block text-sm font-semibold underline">Show that week</a>}
+          </section>
+        ) : (
+          <section className="mb-3 rounded-2xl border border-dashed border-[#C9D3CE] bg-white px-5 py-4">
+            <div className="text-[13px] font-semibold text-[#4B5A53]">Your next shift</div>
+            <div className="mt-1 text-xl font-bold">Nothing planned yet</div>
+            <p className="text-sm text-[#4B5A53]">When your manager sends the next week, your shift shows here.</p>
+          </section>
+        )}
+
+        {/* the first-visit welcome comes after the next shift, so the shift is what the page opens with */}
+        <Guide role="worker" />
         {offers.map((o) => (
           <div key={o.id} className="mb-3 rounded-2xl border-[1.5px] border-[#0B6B5E] bg-[#F4FAF8] px-4 py-3.5">
             <div className="text-xs font-semibold text-[#0B6B5E]">Shift offer · reply by {replyBy(o.expires_at)}</div>
@@ -108,7 +141,7 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
           <div className="flex items-center justify-between text-xs"><span className="flex items-center font-semibold text-[#4B5A53]">Week {isoWeek(monday)} · {weekRange(monday)}<Help topic="myWeek" /></span>
             <span className="rounded-full bg-[#E2F2EE] px-2 py-px text-[11px] font-bold text-[#0A5449]">{Number.isInteger(hours) ? hours : hours.toFixed(1)} h{thisWeek ? ' this week' : ''}</span></div>
           <div className="mt-1 text-lg font-bold">{me?.full_name} <span className="font-mono text-sm font-medium text-[#4B5A53]">{me?.code}</span></div>
-          <div className="text-sm text-[#4B5A53]">{me?.station} · zone {me?.zone}</div>
+          <div className="text-sm text-[#4B5A53]">{me?.station}</div>
         </div>
         <ul className="mt-3.5 flex flex-col gap-2">
           {days.map((d) => {
@@ -130,6 +163,8 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
                 {sh && tookOver(sh.id) && <div className="text-xs font-semibold text-[#0A5449]">{h(worked(sh))} · {sh.rate >= 2 ? 'double pay' : 'normal pay'} · you take over from {tookOver(sh.id)!.worker_name}</div>}
                 {sh && !tookOver(sh.id) && (sh.zone !== me?.zone || sh.kind !== 'planned') && sh.kind !== 'sick' && sh.kind !== 'leave' && <div className="text-xs text-[#4B5A53]">{[sh.zone, kindWord(sh.kind)].filter(Boolean).join(' · ')}</div>}
                 {sh && !tookOver(sh.id) && sh.rate > 1 && sh.kind !== 'sick' && sh.kind !== 'leave' && <div className="text-xs font-semibold text-[#1F4489]">{pay(sh.rate)}</div>}
+                {sh && changed(sh) && <div><span className={yellow}>{changed(sh)}</span></div>}
+                {!sh && gone.filter((g) => g.day === d).map((g) => <div key={g.day}><span className={yellow}>Changed by {g.by} on {changedOn(g.at)} · you are not planned on this day any more</span></div>)}
                 {canReport && <a href={`/me?week=${monday}&sick=${sh.id}`} className="mt-1 inline-block text-xs font-semibold text-[#8F2414] hover:underline">I am sick</a>}
               </li>
             );
