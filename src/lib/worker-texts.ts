@@ -44,6 +44,9 @@ const en = {
 
   // menu
   navWeek: 'My week', navPapers: 'My papers', navHoliday: 'Holiday', navInbox: 'Inbox', navRules: 'Rules',
+  navRequests: 'Requests', navDocuments: 'Documents', navLabel: 'Sections', askBtn: 'Ask',
+  newCount: (n: number) => `${n} new`,
+  requestsHint: 'Ask for holiday, or to leave early or come late one day. Your manager answers here and in Inbox.',
   back: '← My week', cancel: 'Cancel', open: 'Open', notSaved: (why: string) => `Not saved: ${why}`,
   languageLabel: 'Language',
 
@@ -119,7 +122,7 @@ const en = {
   waitingAnswer: 'Waiting for your manager’s answer.',
   saidNo: (why: string | null) => `Your manager said no${why ? `: “${why}”` : '.'}`,
   saidYes: 'Yes.', yesNobody: 'Nobody needs to take over.', yesTaker: (name: string) => `${name} takes the other hours.`, yesArranging: 'Your manager is arranging the other hours.',
-  onlyYours: 'You only see your own shifts, pay and papers. Messages from your manager are in Inbox, at the top.',
+  onlyYours: 'You only see your own shifts, pay and papers. Messages from your manager are in Inbox.',
   requestSent: (manager: string) => `Sent to ${manager}. You’ll get an answer here.`, notSent: (why: string) => `Not sent. ${why}`,
 
   // the form "leave early or come late"
@@ -133,13 +136,13 @@ const en = {
   // first visit
   guideTitle: 'Welcome — three things to know', guideGotIt: 'Got it', guideOf: (i: number) => `${i} of 3`,
   guide: [
-    { title: 'Your next shift is on top', text: 'Below it is your week. Use the arrows at the bottom to see other weeks.' },
+    { title: 'Your next shift is on top', text: 'Below it is your week. The arrows under the week show other weeks.' },
     { title: 'Offers: accept or decline, no reason needed', text: 'An extra shift is always a question, never an order. Saying no is never counted against you.' },
-    { title: 'Sick, or need to leave early?', text: 'Press “I’m sick” on the green card, or Requests → Leave early. You don’t need to call anyone.' },
+    { title: 'Sick, holiday, papers?', text: 'Press “I’m sick” on the green card. Holiday and leaving early are under Requests, your contract under Documents (the tabs at the bottom).' },
   ],
 
   // my papers
-  papersTitle: 'My papers',
+  papersTitle: 'My documents',
   contract: 'My contract', contractNone: 'Your contract is not here yet. Your manager adds it.',
   job: 'Job', started: 'Started', hoursLine: 'Hours', type: 'Type',
   notEntered: 'not entered yet',
@@ -149,7 +152,7 @@ const en = {
   pleaseRead: 'New — please read it', iveRead: 'I’ve read it', readOn: (day: string) => `You read it on ${day}.`,
   readSaved: 'Thank you. The time was saved.',
   olderContracts: 'Earlier versions',
-  documents: 'My documents',
+  documents: 'My certificates',
   paper: (kind: string) => ({ hygiene: 'hygiene certificate', health: 'health certificate', permit: 'residence permit' } as Record<string, string>)[kind] ?? kind,
   paperExpiresIn: (what: string, days: number) => `Your ${what} expires in ${days} day${days === 1 ? '' : 's'} — upload the new one here`,
   paperExpiresToday: (what: string) => `Your ${what} expires today — upload the new one here`,
@@ -202,6 +205,9 @@ const lt: Texts = {
   days: ltDays,
 
   navWeek: 'Mano savaitė', navPapers: 'Mano dokumentai', navHoliday: 'Atostogos', navInbox: 'Pranešimai', navRules: 'Taisyklės',
+  navRequests: 'Prašymai', navDocuments: 'Dokumentai', navLabel: 'Skiltys', askBtn: 'Prašyti',
+  newCount: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'naujas' : n % 10 >= 2 && (n % 100 < 10 || n % 100 > 20) ? 'nauji' : 'naujų'}`,
+  requestsHint: 'Prašykite atostogų arba leidimo vieną dieną išeiti anksčiau ar ateiti vėliau. Vadovas atsakys čia ir skiltyje „Pranešimai“.',
   back: '← Mano savaitė', cancel: 'Atšaukti', open: 'Atidaryti', notSaved: (why) => `Neišsaugota: ${why}`,
   languageLabel: 'Kalba',
 
@@ -271,7 +277,7 @@ const lt: Texts = {
   waitingAnswer: 'Laukiama vadovo atsakymo.',
   saidNo: (why) => `Vadovas nesutiko${why ? `: „${why}“` : '.'}`,
   saidYes: 'Sutikta.', yesNobody: 'Pakeisti nereikia.', yesTaker: (name) => `Likusias valandas dirbs ${name}.`, yesArranging: 'Likusias valandas tvarko vadovas.',
-  onlyYours: 'Matote tik savo pamainas, užmokestį ir dokumentus. Vadovo žinutės yra skiltyje „Pranešimai“ viršuje.',
+  onlyYours: 'Matote tik savo pamainas, užmokestį ir dokumentus. Vadovo žinutės yra skiltyje „Pranešimai“.',
   requestSent: (manager) => `Išsiųsta (${manager}). Atsakymą gausite čia.`, notSent: (why) => `Neišsiųsta. ${why}`,
 
   lfWhich: 'Kuri pamaina?', lfLeave: 'Turiu išeiti', lfLate: 'Galiu pradėti tik',
@@ -283,9 +289,9 @@ const lt: Texts = {
 
   guideTitle: 'Sveiki – trys dalykai, kuriuos verta žinoti', guideGotIt: 'Supratau', guideOf: (i) => `${i} iš 3`,
   guide: [
-    { title: 'Viršuje – kita Jūsų pamaina', text: 'Po ja – Jūsų savaitė. Kitas savaites matysite paspaudę rodykles apačioje.' },
+    { title: 'Viršuje – kita Jūsų pamaina', text: 'Po ja – Jūsų savaitė. Kitas savaites rodo rodyklės po savaite.' },
     { title: 'Pasiūlymai: sutikti arba atsisakyti, priežasties nereikia', text: 'Papildoma pamaina visada yra klausimas, ne nurodymas. Atsisakymas niekada nevertinamas prieš Jus.' },
-    { title: 'Sergate arba reikia išeiti anksčiau?', text: 'Žalioje kortelėje spauskite „Sergu“ arba Prašymai → Išeiti anksčiau. Niekam skambinti nereikia.' },
+    { title: 'Liga, atostogos, dokumentai?', text: 'Žalioje kortelėje spauskite „Sergu“. Atostogos ir išėjimas anksčiau – skiltyje „Prašymai“, sutartis – „Dokumentai“ (skirtukai apačioje).' },
   ],
 
   papersTitle: 'Mano dokumentai',

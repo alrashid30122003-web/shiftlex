@@ -4,6 +4,7 @@ import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
 import { LangSwitch } from '@/components/LangSwitch';
+import { WorkerTabs } from '@/components/WorkerTabs';
 import { getClock } from '@/lib/clock';
 import { loadPapers } from '@/lib/papers';
 import { texts } from '@/lib/worker-texts';
@@ -38,7 +39,6 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
       <Header session={s} current="/me" />
       <main className="mx-auto w-full max-w-[480px] px-4 py-4">
         <LangSwitch lang={s.lang} back="/papers" label={t.languageLabel} />
-        <a href="/me" className="inline-flex min-h-[40px] items-center text-sm font-semibold text-[#0B6B5E]">{t.back}</a>
         <h1 className="mb-3 text-2xl font-bold">{t.papersTitle}</h1>
         {msg && <p role="status" className="mb-3 rounded-xl border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-3 text-sm text-[#0A5449]">{plain(msg)}</p>}
 
@@ -98,6 +98,7 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
         </section>
         <p className="mt-4 text-xs text-[#4B5A53]">{t.papersPrivate}</p>
       </main>
+      <WorkerTabs session={s} current="documents" />
     </>
   );
 }

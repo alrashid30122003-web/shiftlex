@@ -6,6 +6,8 @@ import { Header } from '@/components/Header';
 import { Help } from '@/components/Help';
 import { plain } from '@/lib/words';
 import { markAllRead } from './actions';
+import { WorkerTabs } from '@/components/WorkerTabs';
+import { texts } from '@/lib/worker-texts';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
@@ -26,7 +28,7 @@ export default async function Inbox() {
       <Header session={s} current="/inbox" />
       <main className="mx-auto w-full max-w-[720px] px-4 py-6">
         <div className="mb-4 flex items-end justify-between">
-          <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Inbox</h1><Help topic="inbox" /></div>
+          <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">{s.role === 'worker' ? texts(s.lang).navInbox : 'Inbox'}</h1><Help topic="inbox" /></div>
           {inbox.some((n) => !n.read_at) && <form action={markAllRead}><button className="text-sm font-semibold text-[#0B6B5E]">Mark all read</button></form>}
         </div>
         <ul className="flex flex-col gap-2">
@@ -65,6 +67,7 @@ export default async function Inbox() {
           {sms.length === 0 && <li className="px-4 py-2 text-[#4B5A53]">No text messages yet.</li>}
         </ul>
       </main>
+      {s.role === 'worker' && <WorkerTabs session={s} current="inbox" />}
     </>
   );
 }

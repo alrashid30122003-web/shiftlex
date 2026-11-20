@@ -358,8 +358,9 @@ not sent a message about a change yet: the label is seen when the page is opened
 
 ## Check: the worker side on a phone (steps 2–8, 20 Nov 2026)
 
-Everything a worker does is in three pages made for a phone (375 px wide): **My week** (`/me`), **My papers**
-(`/papers`) and **Holiday** (`/holiday`). Log in as **Eglė**; the demo clock is Wed 28 Oct.
+Everything a worker does is in four tabs at the bottom of the phone screen (375 px wide): **My week** (`/me`),
+**Requests** (`/requests`: holiday, and leave early / come late), **Documents** (`/papers`) and **Inbox**
+(`src/components/WorkerTabs.tsx`; the old address `/holiday` leads to Requests). Log in as **Eglė**; the demo clock is Wed 28 Oct.
 
 | Do this | You should see |
 |---|---|

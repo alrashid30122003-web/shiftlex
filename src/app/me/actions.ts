@@ -12,7 +12,7 @@ import { SYSTEM_USER, sendNextOffer } from '@/lib/cover';
 import { sendHoliday } from '@/lib/holiday';
 import { holidayError, isLang, texts } from '@/lib/worker-texts';
 
-const to = (path: string, msg: string) => redirect(`${path}${path.includes('?') ? '&' : '?'}msg=${encodeURIComponent(msg)}`);
+const to = (path: string, msg: string, hash = '') => redirect(`${path}${path.includes('?') ? '&' : '?'}msg=${encodeURIComponent(msg)}${hash}`);
 const back = (msg: string) => to('/me', msg);
 const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 
@@ -77,14 +77,14 @@ export async function sendLeaveRequest(form: FormData) {
   } catch (e) {
     msg = t.notSent(`${(e as Error).message}.`);
   }
-  back(msg);
+  to('/requests', msg, '#leave');
 }
 
 // The language switch (LT / EN): remembered with the login, so it is the same on every phone the worker uses.
 export async function setLang(lang: string, backTo: string) {
   const s = await requireRole('worker');
   if (isLang(lang)) await asUser(s.userId, (q) => q('select set_my_lang($1)', [lang]));
-  redirect(/^\/(me|papers|holiday)$/.test(backTo) ? backTo : '/me');
+  redirect(/^\/(me|papers|requests|inbox)$/.test(backTo) ? backTo : '/me');
 }
 
 // "I've read it" under the contract: the time is saved, once.
@@ -117,5 +117,5 @@ export async function sendHolidayRequest(form: FormData) {
       msg = t.notSent(holidayError(t, (e as Error).message));
     }
   }
-  to('/holiday', msg);
+  to('/requests', msg, '#holiday');
 }

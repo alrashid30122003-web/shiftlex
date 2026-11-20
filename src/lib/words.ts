@@ -43,7 +43,8 @@ export const kindWord = (kind: string) =>
 const SWAPS: [RegExp, string][] = [
   [/Sodra NP-SD2/g, W.SodraNotice],
   [/(?<!\()NP-SD2/g, W.sodraNotice],
-  [/Accepted on the phone\./g, 'Accepted in ShiftLex.'],   // people answer on the website (often on a phone), there is no app
+  [/Accepted on the phone\./g, 'Accepted in ShiftLex.'],
+  [/“My papers”/g, '“Documents”'],                          // the worker's tab is called Documents (since 20 Nov 2026)   // people answer on the website (often on a phone), there is no app
   [/Paid 2×/g, 'Double pay (2×)'],
   [/paid 2×/g, W.doublePay],
   [/(?<![(\d.])2×/g, W.doublePay],

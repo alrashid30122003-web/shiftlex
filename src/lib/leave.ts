@@ -129,7 +129,7 @@ export async function waitingCards(q: Query, branch: { id: string; break_rule: B
 }
 
 export type LeaveResult = { ok: boolean; msg: string };
-const tell = (q: Query, workerId: string, title: string, body: string, sms = true) => q('select notify(null, $1, $2, $3, $4, $5, false)', [workerId, title, body, '/me', sms]);
+const tell = (q: Query, workerId: string, title: string, body: string, sms = true) => q('select notify(null, $1, $2, $3, $4, $5, false)', [workerId, title, body, '/requests#leave', sms]);
 
 // Yes. `takerId` = who is asked to take over the remaining hours, or null for "nobody takes over".
 export async function approveLeave(q: Query, actor: Actor, requestId: string, takerId: string | null): Promise<LeaveResult> {

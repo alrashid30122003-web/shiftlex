@@ -15,8 +15,8 @@ export async function Header({ session, current }: { session: Session; current: 
   // a worker reads the menu in her own language (src/lib/worker-texts.ts)
   const t = session.role === 'worker' ? texts(session.lang) : null;
   const inbox = t ? t.navInbox : 'Inbox';
-  const items = [...(t ? [{ href: '/me', label: t.navWeek }] : links[session.role]),
-    { href: '/inbox', label: unread ? `${inbox} (${unread})` : inbox }, { href: '/rules', label: t ? t.navRules : 'Rules' }];
+  // a worker moves between her sections with the tabs at the bottom of the screen (WorkerTabs), not up here
+  const items = t ? [] : [...links[session.role], { href: '/inbox', label: unread ? `${inbox} (${unread})` : inbox }, { href: '/rules', label: 'Rules' }];
   const initials = session.fullName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   return (
     <header className="bg-[#15201B] text-white">
