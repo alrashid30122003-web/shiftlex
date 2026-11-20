@@ -20,7 +20,6 @@ export default async function Holiday({ searchParams }: { searchParams: Promise<
     const { today } = await getClock(q);
     return { today, h: await loadMyHoliday(q, s.workerId!, today) };
   });
-  const span = (a: string, b: string) => (a === b ? `${t.dateOnly(a)} ${a.slice(0, 4)}` : `${t.dateOnly(a)} – ${t.dateOnly(b)} ${b.slice(0, 4)}`);
   const badge = { waiting: 'bg-[#FFF1D6] text-[#7A4B00]', approved: 'bg-[#D7EEDF] text-[#1D6B3E]', refused: 'bg-[#FDECE8] text-[#8F2414]' };
   const word = { waiting: t.hWaiting, approved: t.hApproved, refused: t.hRefused };
 
@@ -51,7 +50,7 @@ export default async function Holiday({ searchParams }: { searchParams: Promise<
             {h.requests.map((r) => (
               <li key={r.id} className="py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold">{span(r.from_day, r.to_day)}</span>
+                  <span className="font-semibold">{t.range(r.from_day, r.to_day)}</span>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${badge[r.status]}`}>{word[r.status]}</span>
                 </div>
                 <div className="text-[#4B5A53]">{t.workingDays(r.days)}{r.file_id && <> · <a href={`/papers/${r.file_id}`} target="_blank" rel="noopener" className="text-[#0B6B5E] underline">{t.writtenRequest}</a></>}</div>

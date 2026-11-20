@@ -35,6 +35,8 @@ const en = {
   dayShort: (iso: string) => { const p = parts(iso); return `${EN_WD[p.wd]} ${p.d}${p.d === 1 ? ' ' + EN_MON[p.m] : ''}`; },   // Fri 30
   dayLong: (iso: string) => { const p = parts(iso); return `${EN_WD_LONG[p.wd]} ${p.d} ${EN_MONTH[p.m]}`; },       // Friday 30 October
   dateOnly: (iso: string) => { const p = parts(iso); return `${p.d} ${EN_MON[p.m]}`; },                             // 30 Oct
+  dateYear: (iso: string) => { const p = parts(iso); return `${p.d} ${EN_MON[p.m]} ${p.y}`; },                      // 30 Oct 2026
+  range: (a: string, b: string) => { const p = parts(a), r = parts(b); return a === b ? `${p.d} ${EN_MON[p.m]} ${p.y}` : `${p.d} ${EN_MON[p.m]} – ${r.d} ${EN_MON[r.m]} ${r.y}`; },
   month: (ym: string) => EN_MONTH[Number(ym.slice(5, 7)) - 1],
   holiday: (name: string) => name,
   hours: (h: number) => `${n1(h)} h`,
@@ -192,6 +194,8 @@ const lt: Texts = {
   dayShort: (iso) => { const p = parts(iso); return `${LT_WD[p.wd]} ${p.d}${p.d === 1 ? ' ' + LT_MON_GEN[p.m].slice(0, 3) + '.' : ''}`; },
   dayLong: (iso) => { const p = parts(iso); return `${LT_WD_LONG[p.wd]}, ${LT_MON_GEN[p.m]} ${p.d} d.`; },
   dateOnly: (iso) => { const p = parts(iso); return `${LT_MON_GEN[p.m]} ${p.d} d.`; },
+  dateYear: (iso) => { const p = parts(iso); return `${p.y} m. ${LT_MON_GEN[p.m]} ${p.d} d.`; },                   // 2026 m. spalio 30 d.
+  range: (a, b) => { const p = parts(a), r = parts(b); return a === b ? `${p.y} m. ${LT_MON_GEN[p.m]} ${p.d} d.` : `${p.y} m. ${LT_MON_GEN[p.m]} ${p.d} d. – ${LT_MON_GEN[r.m]} ${r.d} d.`; },
   month: (ym) => LT_MONTH[Number(ym.slice(5, 7)) - 1],
   holiday: (name) => LT_HOLIDAYS[name] ?? name,
   hours: (h) => `${n1(h)} val.`,

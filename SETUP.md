@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (169): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (184): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -355,6 +355,44 @@ herself (reporting sick, accepting an offer) is not marked. A shift that was tak
 so she cannot read it; the function `my_removed_days` tells her only the day, the time and the manager's name. The
 "next shift" rule is `nextShift` in `src/lib/worker.ts`; both are tested in `src/lib/worker.test.ts`. The worker is
 not sent a message about a change yet: the label is seen when the page is opened.
+
+## Check: the worker side on a phone (steps 2–8, 20 Nov 2026)
+
+Everything a worker does is in three pages made for a phone (375 px wide): **My week** (`/me`), **My papers**
+(`/papers`) and **Holiday** (`/holiday`). Log in as **Eglė**; the demo clock is Wed 28 Oct.
+
+| Do this | You should see |
+|---|---|
+| **My week** → the green card → **I’m sick** | "Which days are you sick?" with her coming days as big tick rows, the next shift already ticked. **Tell my manager** → "Your manager has been told. You don’t need to call anyone. Nobody else sees why." No reason is asked anywhere |
+| A shift offer (play the Jonas story as Roberta) | **Accept** and **Decline** the same size, and under them "Saying no is fine and is never counted against you." |
+| Sun 1 Nov in her week | "double pay · Why?" → "Sunday 1 November is a public holiday (All Saints’ Day)." and a small grey "Labour Code Art. 144" |
+| Under the week | "October so far: 20 h." (with "of which … h double pay" when there are any), and what is still planned |
+| **LT** at the top right | Every text of the three pages and the menu in Lithuanian; log out and in again: still Lithuanian |
+| **My papers** | The four lines of the contract (Job, Started, Hours, Type); after a manager added the file: "New — please read it", **Open the contract**, **I’ve read it** (the time is kept) |
+| **My papers** → a certificate | One sentence, e.g. "Your hygiene certificate expires in 20 days — upload the new one here"; **Add a new one** opens the phone camera and asks for the last day |
+| **Ask for holiday** | "You have 20 days left in 2026" first; two dates; the line "This uses 2 of your days (only your working days count). After that you have 18 left."; **Send** |
+| As **Roberta** → **Schedule** → box **Requests** | The holiday card: the dates, 2 working days, days left, per day who of the same station is free, the written request (PDF), **Approve** / **Say no** (a no needs a reason) |
+| **Approve**, then as Eglė | Inbox: "Holiday approved · 29.10–31.10 · 18 days left"; the two days say "holiday" in her week |
+| As **Roberta** → **Staff** → **Papers** next to a worker | First day of work, kind of contract, holiday days a year; add the contract file; dates and files of the certificates; whether the worker has read the contract |
+
+How it is built: migration `20261120050000_worker_side` (the 23rd): `profiles.lang`, the contract facts and
+`leave_days` on `workers`, tables `worker_files`, `paper_reminders`, `holiday_requests`, and the functions
+`add_worker_file`, `contract_read`, `send_paper_reminders`, `holiday_left`, `request_holiday`, `answer_holiday`,
+`set_my_lang`. Files are sent by a plain form to `/papers/upload` (a photo is too big for a button) and opened at
+`/papers/<id>`; the database decides who may read a file. **Every worker text is in `src/lib/worker-texts.ts`**,
+English and Lithuanian side by side (Russian = one more block there and one word in the migration's check).
+Logic with tests: `src/lib/worker.ts`, `src/lib/holiday.ts`, `src/lib/papers.ts`, tests in `src/lib/worker-side.test.ts`
+(among them: a worker never sees another worker's papers, holiday or pay).
+
+What it does NOT do, on purpose or yet:
+- **No SMS.** Reminders about papers (60 and 30 days before the last day) and all answers come to the Inbox; on the
+  real date a person with an own login also gets the e-mail "a message is waiting".
+- Older kinds of Inbox messages (offers, sick, leave early) are still written in English only.
+- A holiday can be asked only for days that are already in the schedule (her planned shifts are what is counted).
+- VERIFY (law): 20 working days a year is the number for a five-day week (Labour Code Art. 126); the restaurants here
+  work long and short weeks. The manager can set another number per worker. The Lithuanian wording of the written
+  request and the Lithuanian texts were written by the assistant: a native speaker should read them once.
+- Real contracts and certificates are personal data: on a public demo use invented files only.
 
 ## If something goes wrong
 

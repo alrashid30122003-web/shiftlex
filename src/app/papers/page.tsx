@@ -29,7 +29,7 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
   const line = (p: (typeof papers)[number]) => {
     const what = t.paper(p.kind);
     return p.days === null ? t.paperNoDate(what) : p.days < 0 ? t.paperExpired(what, -p.days) : p.days === 0 ? t.paperExpiresToday(what)
-      : p.days <= 60 ? t.paperExpiresIn(what, p.days) : t.paperFine(what, t.dateOnly(p.expires!) + ' ' + p.expires!.slice(0, 4));
+      : p.days <= 60 ? t.paperExpiresIn(what, p.days) : t.paperFine(what, t.dateYear(p.expires!));
   };
   const tone = (days: number | null) => (days === null ? 'border-[#DCE3DF] bg-white' : days <= 30 ? 'border-[#E8B4A8] bg-[#FDF3F0]' : days <= 60 ? 'border-[#EBD3AE] bg-[#FFF8EC]' : 'border-[#DCE3DF] bg-white');
 
@@ -46,18 +46,18 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
           <h2 className="font-bold">{t.contract}</h2>
           <dl className="mt-1">
             <div className={fact}><dt className="text-[#4B5A53]">{t.job}</dt><dd className="text-right font-semibold">{w.station ?? t.notEntered}</dd></div>
-            <div className={fact}><dt className="text-[#4B5A53]">{t.started}</dt><dd className="text-right font-semibold">{w.started ? `${t.dateOnly(w.started)} ${w.started.slice(0, 4)}` : t.notEntered}</dd></div>
+            <div className={fact}><dt className="text-[#4B5A53]">{t.started}</dt><dd className="text-right font-semibold">{w.started ? t.dateYear(w.started) : t.notEntered}</dd></div>
             <div className={fact}><dt className="text-[#4B5A53]">{t.hoursLine}</dt><dd className="text-right font-semibold">{t.hoursAverage(w.pattern, average)}</dd></div>
-            <div className={fact}><dt className="text-[#4B5A53]">{t.type}</dt><dd className="text-right font-semibold">{w.contract_type === 'fixed' ? t.fixedUntil(w.contract_until ? `${t.dateOnly(w.contract_until)} ${w.contract_until.slice(0, 4)}` : null) : t.permanent}</dd></div>
+            <div className={fact}><dt className="text-[#4B5A53]">{t.type}</dt><dd className="text-right font-semibold">{w.contract_type === 'fixed' ? t.fixedUntil(w.contract_until ? t.dateYear(w.contract_until) : null) : t.permanent}</dd></div>
           </dl>
           {!current && <p className="mt-2 text-sm text-[#4B5A53]">{t.contractNone}</p>}
           {current && (
             <div className={`mt-3 rounded-xl border px-3 py-3 ${current.read_at ? 'border-[#DCE3DF]' : 'border-[1.5px] border-[#0B6B5E] bg-[#F4FAF8]'}`}>
               {!current.read_at && <div className="mb-1 text-sm font-bold text-[#0B6B5E]">{t.pleaseRead}</div>}
               <a href={`/papers/${current.id}`} target="_blank" rel="noopener" className="flex min-h-[48px] items-center justify-center rounded-xl bg-[#0B6B5E] px-3 text-sm font-semibold text-white">{t.openContract}</a>
-              <div className="mt-1 text-xs text-[#4B5A53]">{t.addedOn(`${t.dateOnly(isoDay(current.uploaded_at))} ${isoDay(current.uploaded_at).slice(0, 4)}`)}</div>
+              <div className="mt-1 text-xs text-[#4B5A53]">{t.addedOn(t.dateYear(isoDay(current.uploaded_at)))}</div>
               {current.read_at
-                ? <div className="mt-1 text-xs font-semibold text-[#1D6B3E]">{t.readOn(`${t.dateOnly(isoDay(current.read_at))} ${isoDay(current.read_at).slice(0, 4)}`)}</div>
+                ? <div className="mt-1 text-xs font-semibold text-[#1D6B3E]">{t.readOn(t.dateYear(isoDay(current.read_at)))}</div>
                 : <form action={readContract.bind(null, current.id)} className="mt-2"><button className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#0B6B5E] bg-white text-sm font-semibold text-[#0B6B5E]">{t.iveRead}</button></form>}
             </div>
           )}
@@ -65,7 +65,7 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
             <details className="mt-2 text-sm">
               <summary className="inline-flex min-h-[36px] cursor-pointer items-center font-semibold text-[#4B5A53]">{t.olderContracts} ({older.length})</summary>
               <ul className="mt-1 grid gap-1">
-                {older.map((c) => <li key={c.id}><a href={`/papers/${c.id}`} target="_blank" rel="noopener" className="text-[#0B6B5E] underline">{t.addedOn(`${t.dateOnly(isoDay(c.uploaded_at))} ${isoDay(c.uploaded_at).slice(0, 4)}`)}</a></li>)}
+                {older.map((c) => <li key={c.id}><a href={`/papers/${c.id}`} target="_blank" rel="noopener" className="text-[#0B6B5E] underline">{t.addedOn(t.dateYear(isoDay(c.uploaded_at)))}</a></li>)}
               </ul>
             </details>
           )}
