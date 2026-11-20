@@ -2,6 +2,8 @@
 // and a Confirm button for each side the person may still confirm for. Used on Month end and on All branches.
 import { actStatus, type Act } from '@/lib/acts';
 import { monthLabel } from '@/lib/month';
+import { longDay } from '@/lib/dates';
+import { pay } from '@/lib/words';
 import { confirmAct } from '@/app/acts/actions';
 
 export function ActsList({ acts, mayConfirm, backTo, showMonth = false }: {
@@ -23,7 +25,15 @@ export function ActsList({ acts, mayConfirm, backTo, showMonth = false }: {
                 <b>Hours act {a.number}</b> · {a.from.name} lent {a.hours} h to {a.to.name}{showMonth ? ` · ${monthLabel(a.month)}` : ''}
                 <span className={`ml-2 whitespace-nowrap rounded-full px-2 py-px text-[11px] font-bold ${done ? 'bg-[#D7EEDF] text-[#1D6B3E]' : 'bg-[#FFF1D6] text-[#7A4B00]'}`}>{actStatus(a)}</span>
               </div>
-              <div className="text-xs text-[#4B5A53]">Lent ({a.from.letter}): {said(a.fromConfirmed, a.from.letter)} · Received ({a.to.letter}): {said(a.toConfirmed, a.to.letter)}</div>
+              {/* who worked and when: one line for each lent shift on the act */}
+              <ul className="mt-1 text-[13px]">
+                {a.lines.map((l, i) => (
+                  <li key={i}>
+                    <b>{l.name}</b> <span className="font-mono text-xs text-[#4B5A53]">{l.code}</span> worked on <b>{longDay(l.day)}</b>, {l.start}–{l.end}, in {l.zone} · {l.hours} paid hours at {pay(l.rate)}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-1 text-xs text-[#4B5A53]">Lent ({a.from.letter}): {said(a.fromConfirmed, a.from.letter)} · Received ({a.to.letter}): {said(a.toConfirmed, a.to.letter)}</div>
             </div>
             <form className="flex flex-wrap items-center gap-2">
               {sides.map(([side, letter]) => (
