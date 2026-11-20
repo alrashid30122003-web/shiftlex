@@ -4,6 +4,19 @@ import { redirect } from 'next/navigation';
 import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 
+// Remove a wrong file for good (the wrong PDF, somebody else's paper). The database checks that the worker belongs to
+// this manager's restaurant, deletes the file and keeps one line about the removal in the change log.
+export async function removeFile(workerId: string, fileId: string) {
+  const s = await requireRole('manager', 'gm');
+  let msg: string;
+  try {
+    msg = (await asUser(s.userId, (q) => q<{ r: string }>('select remove_worker_file($1) as r', [fileId])))[0].r;
+  } catch (e) {
+    msg = `Not removed: ${(e as Error).message}`;
+  }
+  redirect(`/staff/papers?worker=${workerId}&msg=${encodeURIComponent(msg)}`);
+}
+
 const day = (v: FormDataEntryValue | null) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null);
 
 // First day of work, kind of contract, and the holiday days a year. Row-level security lets a manager change only

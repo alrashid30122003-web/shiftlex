@@ -283,6 +283,53 @@ describe('annual leave', () => {
   });
 });
 
+describe('a wrong file can be removed', () => {
+  it('the manager removes it for good: the file and its "please read" message are gone, the one before counts again; nobody else can', async () => {
+    await scene(async (q) => {
+      const roberta = await as(q, 'roberta@demo.shiftlex.lt');
+      const egle = await idOf(q, 'B-002');
+      const [{ id: right }] = await addFile(q, egle, 'contract');
+      await q("update settings set demo_now = demo_now + interval '1 hour'");
+      const [{ id: wrong }] = await addFile(q, egle, 'contract');                 // the wrong PDF, added by mistake
+      await addFile(q, egle, 'hygiene', { file: false, expires: '2027-01-10' });
+      await q("update settings set demo_now = demo_now + interval '1 hour'");
+      const [{ id: wrongDate }] = await addFile(q, egle, 'hygiene', { file: false, expires: '2029-09-09' });
+
+      // the worker cannot remove anything, nor can a colleague or the manager of another restaurant
+      await as(q, 'egle@demo.shiftlex.lt');
+      expect(await inbox(q)).toEqual(['Your contract is here — please read it', 'Your contract was updated — please read it']);
+      await refused(q, () => q('select remove_worker_file($1)', [wrong]), 'File not found');
+      await refused(q, () => q('delete from worker_files where id = $1', [wrong]), /permission denied/);
+      await as(q, 'b-001@demo.shiftlex.lt');
+      await refused(q, () => q('select remove_worker_file($1)', [wrong]), 'File not found');
+      await as(q, 'povilas@demo.shiftlex.lt');
+      await refused(q, () => q('select remove_worker_file($1)', [wrong]), 'File not found');
+
+      await q("select set_config('app.user_id', $1, true)", [roberta]);
+      expect((await q('select remove_worker_file($1) as r', [wrong]))[0].r).toBe('The contract file “file.pdf” of Eglė S. was removed.');
+      expect((await q('select remove_worker_file($1) as r', [wrongDate]))[0].r).toBe('The hygiene certificate of Eglė S. was removed.');
+      await refused(q, () => q('select remove_worker_file($1)', [wrong]), 'File not found');   // it is really gone
+      // what stays is one line in the change log, without the file itself
+      await as(q, 'lina@demo.shiftlex.lt');
+      const [log] = await q("select detail from audit_log where action = 'worker_file.remove' and detail->>'file' = $1", [wrong]);
+      expect(log.detail).toMatchObject({ kind: 'contract', filename: 'file.pdf', had_been_read: false });
+      expect(JSON.stringify(log.detail)).not.toContain('content');
+
+      await as(q, 'egle@demo.shiftlex.lt');
+      expect(await inbox(q)).toEqual(['Your contract is here — please read it']);   // the message about the wrong file went with it
+      const papers = (await loadPapers(q, egle, '2026-10-28'))!;
+      expect(papers.contracts.map((c) => c.id)).toEqual([right]);
+      expect(papers.papers.find((p) => p.kind === 'hygiene')).toMatchObject({ expires: '2027-01-10' });   // the date before counts again
+
+      // the written holiday request belongs to its request and stays
+      await sendHoliday(q, egle, '2026-10-30', '2026-10-30');
+      const [{ file_id }] = await q('select file_id from holiday_requests');
+      await q("select set_config('app.user_id', $1, true)", [roberta]);
+      await refused(q, () => q('select remove_worker_file($1)', [file_id]), 'stays with its request');
+    });
+  });
+});
+
 describe('reminders about papers that run out', () => {
   it('one Inbox message at 60 days and one at 30 days, in the worker’s language, never twice', async () => {
     await scene(async (q) => {

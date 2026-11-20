@@ -8,7 +8,7 @@ import { loadPapers, PAPER_KINDS } from '@/lib/papers';
 import { daysUntil } from '@/lib/worker';
 import { texts } from '@/lib/worker-texts';
 import { plain } from '@/lib/words';
-import { saveFacts } from './actions';
+import { removeFile, saveFacts } from './actions';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
@@ -32,6 +32,16 @@ export default async function StaffPapers({ searchParams }: { searchParams: Prom
   const { today, data: { worker: w, contracts, average }, dates, left } = found;
   const input = 'rounded-lg border border-[#C9D3CE] bg-white px-3 py-2 text-sm';
   const box = 'rounded-xl border border-[#DCE3DF] bg-white p-4';
+  // "Remove" in two steps (no accident): the word opens the question, the red button removes the file for good
+  const remove = (fileId: string, what: string) => (
+    <details className="text-xs">
+      <summary className="cursor-pointer font-semibold text-[#8F2414] hover:underline">Remove</summary>
+      <form action={removeFile.bind(null, id!, fileId)} className="mt-1 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] p-2">
+        <p className="mb-1.5 text-[#8F2414]">Remove {what} for good? The file is deleted and cannot be brought back.</p>
+        <button className="rounded-md bg-[#C2412C] px-3 py-1.5 text-xs font-semibold text-white">Yes, remove it</button>
+      </form>
+    </details>
+  );
 
   return (
     <>
@@ -66,6 +76,7 @@ export default async function StaffPapers({ searchParams }: { searchParams: Prom
                 <span><a href={`/papers/${c.id}`} target="_blank" rel="noopener" className="font-semibold text-[#0B6B5E] hover:underline">{c.filename ?? 'contract'}</a> <span className="text-xs text-[#4B5A53]">· added {when(c.uploaded_at)}{i === 0 ? ' · current' : ''}</span></span>
                 {c.read_at ? <span className="rounded-full bg-[#D7EEDF] px-2 py-px text-[11px] font-bold text-[#1D6B3E]">read by the worker {when(c.read_at)}</span>
                   : <span className="rounded-full bg-[#FFF1D6] px-2 py-px text-[11px] font-bold text-[#7A4B00]">not read yet</span>}
+                <span className="w-full">{remove(c.id, `the contract file “${c.filename ?? 'contract'}”`)}</span>
               </li>
             ))}
             {contracts.length === 0 && <li className="py-2 text-[#4B5A53]">No contract file yet.</li>}
@@ -74,7 +85,7 @@ export default async function StaffPapers({ searchParams }: { searchParams: Prom
 
         <section className={`${box} mt-5`}>
           <h2 className="font-bold">Papers with a last day</h2>
-          <p className="text-xs text-[#4B5A53]">The worker gets an Inbox message 60 and 30 days before a paper runs out, and can add a photo of the new one herself. You can also type the date here, with or without a file.</p>
+          <p className="text-xs text-[#4B5A53]">The worker gets an Inbox message 60 and 30 days before a paper runs out, and can add a photo of the new one herself. You can also type the date here, with or without a file. Added the wrong one? “Remove” takes it away; the one before it counts again.</p>
           <ul className="mt-2 divide-y divide-[#EEF1EF] text-sm">
             {PAPER_KINDS.map((kind) => {
               const d = dates.find((x) => x.kind === kind);
@@ -86,6 +97,7 @@ export default async function StaffPapers({ searchParams }: { searchParams: Prom
                     {d?.expires ? <span className={`rounded-full px-2 py-px text-[11px] font-bold ${days! < 0 ? 'bg-[#FDECE8] text-[#8F2414]' : days! <= 60 ? 'bg-[#FFF1D6] text-[#7A4B00]' : 'bg-[#D7EEDF] text-[#1D6B3E]'}`}>{days! < 0 ? `ran out ${-days!} days ago` : `valid until ${d.expires} · ${days} days`}</span>
                       : <span className="text-xs text-[#4B5A53]">no date yet</span>}
                     {d?.has_file && d.file_id && <a href={`/papers/${d.file_id}`} target="_blank" rel="noopener" className="text-xs font-semibold text-[#0B6B5E] hover:underline">open the file{d.by_worker ? ' (added by the worker)' : ''}</a>}
+                    {d?.file_id && remove(d.file_id, d.has_file ? `this ${t.paper(kind)} file and its date` : `this date of the ${t.paper(kind)}`)}
                   </div>
                   <form action="/papers/upload" method="post" encType="multipart/form-data" className="mt-1.5 flex flex-wrap items-end gap-3 text-xs font-semibold">
                     <input type="hidden" name="worker" value={id} /><input type="hidden" name="kind" value={kind} />
