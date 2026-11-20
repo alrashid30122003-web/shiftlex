@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { roleLabel, type Session } from '@/lib/session';
 import { asUser } from '@/lib/db';
+import { texts } from '@/lib/worker-texts';
 
 const links: Record<Session['role'], { href: string; label: string }[]> = {
   worker: [{ href: '/me', label: 'My week' }],
@@ -11,7 +12,11 @@ const links: Record<Session['role'], { href: string; label: string }[]> = {
 export async function Header({ session, current }: { session: Session; current: string }) {
   // unread Inbox messages for the badge
   const [{ unread }] = await asUser(session.userId, (q) => q("select count(*)::int as unread from notifications where channel = 'inbox' and read_at is null and (to_user = app_user() or to_worker = my_worker())"));
-  const items = [...links[session.role], { href: '/inbox', label: unread ? `Inbox (${unread})` : 'Inbox' }, { href: '/rules', label: 'Rules' }];
+  // a worker reads the menu in her own language (src/lib/worker-texts.ts)
+  const t = session.role === 'worker' ? texts(session.lang) : null;
+  const inbox = t ? t.navInbox : 'Inbox';
+  const items = [...(t ? [{ href: '/me', label: t.navWeek }] : links[session.role]),
+    { href: '/inbox', label: unread ? `${inbox} (${unread})` : inbox }, { href: '/rules', label: t ? t.navRules : 'Rules' }];
   const initials = session.fullName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   return (
     <header className="bg-[#15201B] text-white">

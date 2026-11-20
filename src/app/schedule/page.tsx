@@ -10,6 +10,9 @@ import { Help } from '@/components/Help';
 import { Guide } from '@/components/Guide';
 import { RuleCards } from '@/components/RuleCard';
 import { LeaveRequestCard } from '@/components/LeaveCard';
+import { HolidayRequestCard } from '@/components/HolidayCard';
+import { holidayCards } from '@/lib/holiday';
+import { leaveClashes } from '@/lib/worker';
 import { loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
@@ -98,12 +101,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       // leave early / come late: requests waiting for an answer (any week), the approved ones of this week, and ?owes=<id>
       leaveCards: await waitingCards(q, { id: branch.id, break_rule: branch.break_rule }, clock.today, Object.fromEntries([(params.pick ?? ':').split(':') as [string, string]])),
       splits: await approvedLeaves(q, { branchId: branch.id, from: days[0], to: days[6] }),
+      // holiday requests waiting for an answer (any week), each with who can cover
+      holidays: await holidayCards(q, branch.id),
       owes: params.owes ? (await q<LeaveRow>(`select ${LEAVE_COLUMNS} from leave_requests where id = $1 and branch_id = $2 and status = 'approved' and missing = 'makeup'`, [params.owes, branch.id]))[0] ?? null : null,
       busyForm: busyRange ? { existing: (await busyDays(q, branch.id, busyRange[0], busyRange[0]))[0] ?? null, last: await lastBusyDay(q, branch.id, busyRange[0]) } : null,
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, patternCount, patterns, workers: mine, shifts, checkShifts, week, planned, approvals, lent, away, cover, busy, busyForm, leaveCards, splits, owes } = data;
+  const { clock, monday, days, branch, stations, patternCount, patterns, workers: mine, shifts, checkShifts, week, planned, approvals, lent, away, cover, busy, busyForm, leaveCards, splits, owes, holidays } = data;
   const today = clock.today;
   // each person with the name of their week ("long week" / "short week"), worked out for the week on the screen
   const own = mine.map((w) => ({ ...w, weekName: weekName(patterns.find((p) => p.id === w.pattern_id), w.pattern_week ?? 1, monday) }));
@@ -119,6 +124,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   // or ends; a stretch with fewer people than needed is a gap ("17–22 nobody yet"). A shift waiting for a replacement
   // counts as somebody on the way (it has its own "nobody yet" place), and so does "one person less (approved)".
   // A public holiday on which this restaurant is closed (Patterns page) needs nobody, unless it was marked as a busy day.
+  const waitingCount = leaveCards.length + approvals.length + holidays.length;   // everything in the box "Requests" that needs an answer
   const closedDay = (d: string) => Boolean(branch.closed_on_holidays) && HOLIDAYS.has(d) && !busy.some((x) => x.day === d);
   const stationGaps = (st: Station, d: string): string[] => {
     const rows = shifts.filter((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave');
@@ -216,12 +222,20 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         </form>
         )}
 
-        <form id="requests" className={`mb-4 rounded-lg px-4 py-2.5 text-sm ${leaveCards.length + approvals.length ? 'border-[1.5px] border-[#1F4489] bg-[#F3F7FE]' : 'border border-[#DCE3DF] bg-white'}`}>
+        {/* two or more people of one station on leave on the same day of this week */}
+        {leaveClashes(shifts, workers, stations).map((c) => (
+          <p key={c.day + c.station} role="alert" className="mb-2 rounded-lg border border-[#E8B4A8] bg-[#FDF3F0] px-4 py-2 text-sm text-[#8F2414]">
+            <b>{c.station} · {dayLabel(c.day)}:</b> {c.names.join(' and ')} are on leave at the same time. Nobody of this station is planned unless you add someone.
+          </p>
+        ))}
+
+        <form id="requests" className={`mb-4 rounded-lg px-4 py-2.5 text-sm ${waitingCount ? 'border-[1.5px] border-[#1F4489] bg-[#F3F7FE]' : 'border border-[#DCE3DF] bg-white'}`}>
           <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
           <div className="flex flex-wrap items-center">
-            <span className={`font-semibold ${leaveCards.length + approvals.length ? 'text-[#1F4489]' : ''}`}>Requests</span><Help topic="requests" />
-            {leaveCards.length + approvals.length === 0 && <span className="ml-3 text-[#4B5A53]">No requests waiting.</span>}
+            <span className={`font-semibold ${waitingCount ? 'text-[#1F4489]' : ''}`}>Requests</span><Help topic="requests" />
+            {waitingCount === 0 && <span className="ml-3 text-[#4B5A53]">No requests waiting.</span>}
           </div>
+          {holidays.map((c) => <HolidayRequestCard key={c.id} card={c} />)}
           {leaveCards.map((c) => <LeaveRequestCard key={c.request.id} card={c} changeHref={(workerId) => `/schedule?branch=${letter}&week=${monday}&pick=${c.request.id}:${workerId}#requests`} />)}
           {approvals.length > 0 && <div className="mt-2 text-[#4B5A53]">Another restaurant asks to borrow one of your people. Nothing happens until you answer.</div>}
           {approvals.map((a) => (

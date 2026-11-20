@@ -12,6 +12,7 @@ import { publishWeek as publish } from '@/lib/publish';
 import { workersForWeek } from '@/lib/archive';
 import { daysInRange, mondayReminder, removeBusyDays, saveBusyDays } from '@/lib/busy';
 import { addMakeup, approveLeave, refuseLeave } from '@/lib/leave';
+import { paperReminders } from '@/lib/papers';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
 type Week = { userId: string; monday: string; branchId: string; week: Row | undefined; today: string };
@@ -55,6 +56,10 @@ export async function generateWeek(form: FormData) {
        rows.map((r) => r.end_time), rows.map((r) => r.rate), rows.map((r) => r.break_minutes)]);
     await q(`insert into schedule_weeks (branch_id, week_start, generated_at) values ($1, $2, app_now())
              on conflict (branch_id, week_start) do update set generated_at = excluded.generated_at`, [branchId, monday]);
+    // days of a holiday that was approved before this week existed become leave days at once
+    await q(`update shifts s set kind = 'leave', note = 'Annual leave (request)' from holiday_requests h
+             where h.status = 'approved' and h.branch_id = $1 and s.worker_id = h.worker_id and s.kind = 'planned'
+               and s.day between h.from_day and h.to_day and s.day between $2::date and $2::date + 6`, [branchId, monday]);
     const without = workers.filter((w) => !w.pattern_id || !w.station_id).length;
     return `Week ${isoWeek(monday)} generated from the work patterns: ${added.length} new shifts.${without ? ` ${without} worker(s) have no station or pattern yet (Staff page).` : ''}`;
   });
@@ -161,7 +166,7 @@ export async function moveClock(minutes: number, form: FormData) {
                              returning to_char(demo_now at time zone 'Europe/Vilnius', 'Dy DD Mon HH24:MI') as t`, [minutes]);
     return moved ? `Clock is now ${moved.t}.` : 'The site uses the real clock, so it cannot be moved. Switch to demo mode first.';
   }, async () => {
-    const done = await asUser(SYSTEM_USER, async (q) => [...await runEscalation(q), ...await mondayReminder(q)]);
+    const done = await asUser(SYSTEM_USER, async (q) => [...await runEscalation(q), ...await mondayReminder(q), ...await paperReminders(q)]);
     return done.length ? ` Automatic: ${done.join(' · ')}`.replace(/\.?$/, '.') : ' Nothing automatic was due.';
   });
 }
@@ -180,6 +185,13 @@ export async function setClockMode(real: boolean, form: FormData) {
     msg = `Not changed: ${(e as Error).message}`;
   }
   redirect(`/schedule?branch=${letter}&msg=${encodeURIComponent(msg)}`);
+}
+
+// A holiday request: yes (the worker's planned shifts between the dates become leave days) or no with a reason.
+// The database checks that the request belongs to this manager's restaurant and writes to the worker.
+export async function answerHoliday(requestId: string, yes: boolean, form: FormData) {
+  await onWeek(form, async (q) =>
+    (await q<{ r: string }>('select answer_holiday($1, $2, $3) as r', [requestId, yes, String(form.get(`holiday_reason_${requestId}`) ?? '')]))[0].r);
 }
 
 // ---------- changing single days by hand ----------

@@ -14,6 +14,7 @@ export type Session = {
   // the login itself: its e-mail address, whether the person still has a one-time password and must choose their own,
   // and whether it is one of the shared logins of the demonstration (their password never changes)
   email: string; mustChange: boolean; demoLogin: boolean;
+  lang: 'en' | 'lt';   // the language of the worker's pages, remembered with the login (src/lib/worker-texts.ts)
 };
 export const SESSION_COOKIE = 'sid';
 
@@ -31,7 +32,7 @@ export async function getSession(): Promise<Session | null> {
   if (!userId) return null;
   return asUser(userId, async (q) => {
     const [p] = await q(
-      `select p.role, p.full_name, p.branch_id, p.worker_id, b.letter, g.id as group_id, g.name as group_name, g.is_demo
+      `select p.role, p.full_name, p.branch_id, p.worker_id, p.lang, b.letter, g.id as group_id, g.name as group_name, g.is_demo
        from profiles p left join branches b on b.id = p.branch_id join groups g on g.id = p.group_id where p.user_id = app_user()`);
     if (!p) return null;
     // the database shows only the restaurants of the person's own group (row-level security)
@@ -39,7 +40,7 @@ export async function getSession(): Promise<Session | null> {
     const [login] = await q<{ email: string; must_change: boolean; demo: boolean }>('select email, must_change, demo from my_login()');
     return { userId, role: p.role, fullName: p.full_name, branchId: p.branch_id, branchLetter: p.letter, workerId: p.worker_id,
       groupId: p.group_id, groupName: p.group_name, demoGroup: p.is_demo, branches,
-      email: login.email, mustChange: login.must_change, demoLogin: login.demo } as Session;
+      email: login.email, mustChange: login.must_change, demoLogin: login.demo, lang: p.lang === 'lt' ? 'lt' : 'en' } as Session;
   });
 }
 

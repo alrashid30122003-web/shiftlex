@@ -139,6 +139,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     <td>{w.citizenship === 'NONEU' ? <>Non-EU {permitBadge(w.permit_expires)}</> : 'EU'}</td>
                     <td className="py-1.5 pr-2 align-top"><LoginBox key={w.id} name={w.full_name} workerId={w.id} login={loginInfo(logins.find((l) => l.worker_id === w.id))} /></td>
                     <td className="pr-4 text-right">
+                      <a href={`/staff/papers?worker=${w.id}`} className="mr-3 text-xs font-semibold text-[#0B6B5E] hover:underline">Papers</a>
                       <a href={`/staff?branch=${letter}&archive=${w.id}`} className="text-xs font-semibold text-[#8F2414] hover:underline">Archive</a>
                     </td>
                   </tr>

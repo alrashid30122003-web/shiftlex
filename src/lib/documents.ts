@@ -31,10 +31,10 @@ function fontFile(name: string) {
 
 type Table = { head: string[]; rows: string[][]; widths: number[]; right?: number[]; boldLast?: boolean };
 // `closing` = lines written under the table as they are (the confirmations of an act), in place of signature lines
-type Doc = { title: string; subtitle: string; intro: string[]; table: Table; empty?: string; signatures: string[]; closing?: string[]; footer: string; landscape?: boolean };
+export type Doc = { title: string; subtitle: string; intro: string[]; table: Table; empty?: string; signatures: string[]; closing?: string[]; footer: string; landscape?: boolean };
 
 // One simple page layout for every PDF: title, a few lines, one table, signature lines, footer.
-async function pdf(doc: Doc): Promise<Uint8Array> {
+export async function pdf(doc: Doc): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   out.registerFontkit(fontkit);
   const regular = await out.embedFont(fontFile('DejaVuSans.ttf'), { subset: true });

@@ -8,11 +8,13 @@ import { getClock } from './clock';
 import { SYSTEM_USER, runEscalation } from './cover';
 import { mondayReminder } from './busy';
 import { sendDueMail } from './mail';
+import { paperReminders } from './papers';
 
 // One check. null = demo mode, nothing was looked at; otherwise the list of automatic steps that were due.
 export async function escalateIfReal(q: Query): Promise<string[] | null> {
   if ((await getClock(q)).demo) return null;
-  return [...await runEscalation(q), ...await mondayReminder(q)];   // + on Mondays: "busy weekend coming?" to the branch managers
+  return [...await runEscalation(q), ...await mondayReminder(q), ...await paperReminders(q)];   // + papers that run out in 60 / 30 days
+  //   // + on Mondays: "busy weekend coming?" to the branch managers
 }
 
 // The e-mails that are due ("a message is waiting for you"). Its own step after the check above, so an e-mail service
