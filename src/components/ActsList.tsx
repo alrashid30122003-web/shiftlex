@@ -30,6 +30,7 @@ export function ActsList({ acts, mayConfirm, backTo, showMonth = false }: {
                 <button key={side} formAction={confirmAct.bind(null, a.id, side, backTo)} className="rounded-lg bg-[#0B6B5E] px-3 py-1 text-xs font-semibold text-white">Confirm for branch {letter}</button>
               ))}
               <a href={`/acts/${a.id}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Open the PDF</a>
+              <a href={`/acts/${a.id}/print`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Print / save as PDF</a>
             </form>
           </li>
         );

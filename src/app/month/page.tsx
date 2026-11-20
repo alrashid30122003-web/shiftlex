@@ -58,6 +58,8 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             <a href={link(shift(m.month, -1))} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2">← {monthLabel(shift(m.month, -1))}</a>
             <a href={link(shift(m.month, 1))} className="rounded-lg border border-[#DCE3DF] bg-white px-3 py-2">{monthLabel(shift(m.month, 1))} →</a>
           </div>
+          {/* the timesheet as a sheet of paper with a Print button; before closing it is marked as a draft */}
+          <a href={`/month/print?branch=${letter}&month=${m.month}`} className="ml-auto rounded-lg border border-[#0B6B5E] bg-white px-3 py-2 text-sm font-semibold text-[#0B6B5E]">Print the timesheet / save as PDF</a>
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-[#DCE3DF] bg-white">
@@ -138,14 +140,20 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
                 {m.documents.map((d) => (
                   <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span><b>{d.title}</b> <span className="font-mono text-xs text-[#4B5A53]">{d.filename} · {kb(d.size)}</span></span>
-                    <a href={`/documents/${d.id}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Download</a>
+                    <span className="flex gap-2">
+                      {d.kind === 'timesheet' && <a href={`/month/print?branch=${letter}&month=${m.month}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Print / save as PDF</a>}
+                      <a href={`/documents/${d.id}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Download</a>
+                    </span>
                   </li>
                 ))}
                 {/* the hours acts for the people this restaurant lent: part of what the accountant gets */}
                 {m.acts.filter((a) => a.from.letter === letter).map((a) => (
                   <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span><b>Hours act {a.number}: the paper between the two companies</b> <span className="text-xs text-[#4B5A53]">· {a.hours} h lent to {a.to.name} · {actStatus(a)}</span></span>
-                    <a href={`/acts/${a.id}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Download</a>
+                    <span className="flex gap-2">
+                      <a href={`/acts/${a.id}/print`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Print / save as PDF</a>
+                      <a href={`/acts/${a.id}`} className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Download</a>
+                    </span>
                   </li>
                 ))}
               </ul>

@@ -321,6 +321,20 @@ The act is made by the same PDF code as the timesheet (`lendingActPdf` in `src/l
 there is no HTML template. The record is the table `lending_acts` (migration `20261120030000_lending_acts`), the
 confirmation the function `confirm_act`, the pages use `src/components/ActsList.tsx`, the PDF comes from `/acts/<id>`.
 
+**Print / save as PDF (since 20 Nov 2026).** The hours act and the month-end timesheet also open as a sheet of paper in
+the browser, with one button that opens the browser's own print window.
+
+| Do this | You should see |
+|---|---|
+| **Month end** → next to an act: **Print / save as PDF** | The act as a white sheet: centred title, Times New Roman, a table with borders, "Patvirtinimai" below it. Above the sheet: "← Back to Month end" and the green button |
+| the green button **Print / save as PDF** | The browser's print window. Destination "Save as PDF" gives a file: one A4 page lying on its side, without the menu, the buttons, the page address or the date |
+| **Month end** → **Print the timesheet / save as PDF** (top right) | "DARBO LAIKO APSKAITOS ŽINIARAŠTIS" with one line per worker, totals and two signature lines. A closed month shows the hours as they were closed; an open month says "Juodraštis" (draft) |
+
+The two pages are `src/app/acts/[id]/print` and `src/app/month/print`; the paper rules (A4, 12 pt, borders, what is
+hidden on paper) are in one place, `src/components/PrintSheet.tsx`, and the button is `src/components/PrintButton.tsx`.
+The same people may open them as the act and the Month end page themselves. Checked on 20 Nov 2026 by letting Chrome
+print the three pages to PDF: one A4 page each. Other browsers were not tried.
+
 Still to come in step 5: requests with PDF, the deadlines list, the document vault.
 
 ## If something goes wrong
