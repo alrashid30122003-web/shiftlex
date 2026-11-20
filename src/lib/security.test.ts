@@ -31,6 +31,9 @@ describe('logging in', () => {
   it('accepts the right password and refuses a wrong one', async () => {
     expect(await idFor('roberta@demo.shiftlex.lt')).toBeTruthy();
     expect(await idFor('roberta@demo.shiftlex.lt', 'wrong')).toBeNull();
+    // A right login wipes the counted wrong try. Without this the record stays in the database, every later login as
+    // Roberta (in any test file) waits for it, and two files that also add workers can lock each other (deadlock).
+    expect(await idFor('roberta@demo.shiftlex.lt')).toBeTruthy();
   });
   it('the website cannot read password hashes', async () => {
     await expect(asUser(null, (q) => q('select * from users'))).rejects.toThrow(/permission denied/);
