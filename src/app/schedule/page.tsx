@@ -224,11 +224,11 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {waitingCount === 0 && <span className="ml-3 text-[#4B5A53]">{t.noneWaiting}</span>}
         {waitingCount === 0 && <a href={here} className="ml-auto text-xs font-semibold text-[#4B5A53] hover:underline">{t.close}</a>}
       </div>
-      {holidays.map((c) => <HolidayRequestCard key={c.id} card={c} />)}
-      {swaps.map((r) => <SwapCard key={r.id} r={r} />)}
-      {daysAsked.map((r) => <DaysCard key={r.id} r={r} />)}
-      {dataAsked.map((r) => <DataCard key={r.id} r={r} />)}
-      {leaveCards.map((c) => <LeaveRequestCard key={c.request.id} card={c} changeHref={(workerId) => `${here}&pick=${c.request.id}:${workerId}#requests`} />)}
+      {holidays.map((c) => <HolidayRequestCard key={c.id} card={c} lang={s.lang} />)}
+      {swaps.map((r) => <SwapCard key={r.id} r={r} lang={s.lang} />)}
+      {daysAsked.map((r) => <DaysCard key={r.id} r={r} lang={s.lang} />)}
+      {dataAsked.map((r) => <DataCard key={r.id} r={r} lang={s.lang} />)}
+      {leaveCards.map((c) => <LeaveRequestCard key={c.request.id} card={c} lang={s.lang} changeHref={(workerId) => `${here}&pick=${c.request.id}:${workerId}#requests`} />)}
       {approvals.length > 0 && <div className="mt-2 text-[#4B5A53]">{t.borrowAsk}</div>}
       {approvals.map((a) => (
         <div key={a.id} className="flex flex-wrap items-center gap-2 py-1">

@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (247): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (250): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -557,6 +557,17 @@ How it is built: `demo_reset_blockers()` (migration `20261125060000_demo_reset_c
 (never who); `src/lib/demo-reset.ts`; the button runs `scripts/db-setup.mjs --demo` (the same as `npm run db:reset:demo`),
 so it only works where the website may rebuild its own database (PG_ADMIN_URL set: on this computer, never online).
 Texts: `src/lib/sent-texts.ts`. Tests: `src/lib/demo-reset.test.ts`.
+
+## Check: the manager's request cards in LT / EN (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| As **Eglė** → **Requests**: a holiday, days I can't work (with "I'd like extra shifts"), a new phone number | Each ends with "Sent to Roberta. You'll get the answer here and in Inbox." (a swap: "Sent to … first, then to …") |
+| As **Roberta**, LT chosen → **Schedule** → **Prašymai: 3 laukia** | The cards in Lithuanian: "Eglė S. prašo atostogų: spalio 30 d. – spalio 31 d. · 2 darbo dienos · šiais metais liko 20 d. (po šių – 18)", "negali dirbti …", "prašo pakeisti telefono numerį"; **Patvirtinti** / **Atsakyti ne** with a reason field |
+| EN | The same cards with the English words as before |
+
+Built in `src/lib/request-card-texts.ts` (used by `RequestCards.tsx`, `HolidayCard.tsx`, `LeaveCard.tsx`). The rule sentence
+inside a swap that no longer fits still comes from the rules engine in English. Tests: `src/lib/request-cards.test.ts`.
 
 ## If something goes wrong
 
