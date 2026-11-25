@@ -1,34 +1,121 @@
 export const dynamic = 'force-dynamic';
 
-import { requireRole } from '@/lib/session';
-import { asUser } from '@/lib/db';
+import Link from 'next/link';
+import { requireRole, type Session } from '@/lib/session';
+import { asUser, type Row } from '@/lib/db';
 import { Header } from '@/components/Header';
 import { Help } from '@/components/Help';
-import { plain } from '@/lib/words';
-import { markAllRead } from './actions';
+import { LangSwitch } from '@/components/LangSwitch';
 import { WorkerTabs } from '@/components/WorkerTabs';
-import { texts } from '@/lib/worker-texts';
+import { plain } from '@/lib/words';
+import { texts, type Texts } from '@/lib/worker-texts';
+import { actOnNotice, answerOfferInInbox, answerSwapInInbox, markAllRead } from './actions';
 
+const time = (t: Date) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
+const isoDay = (t: Date) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Vilnius' });
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
-// Inbox for everyone (always). Below it two logs: the e-mails ("a message is waiting"), really sent when e-mail is set
-// up, and the text messages (SMS), which stay in test mode. The general manager sees those of the whole group.
-export default async function Inbox() {
+// Inbox. A WORKER gets one list, newest first, unread in bold, and every message has exactly one action done right
+// there (offer → Accept / Decline with the answer deadline; schedule sent or changed → Acknowledged; request answered
+// → See my week; document expiring → Upload new one; anything else → OK). After it: "You … at …".
+// A MANAGER keeps the plain list; the e-mails and text messages to their people are on "Sent messages".
+export default async function Inbox({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   const s = await requireRole('worker', 'manager', 'gm');
-  const { inbox, sms, mails } = await asUser(s.userId, async (q) => ({
-    inbox: await q("select * from notifications where channel = 'inbox' and (to_user = app_user() or to_worker = my_worker()) order by id desc limit 50"),
-    sms: await q("select * from notifications where channel = 'sms' order by id desc limit 50"),
-    // the e-mail log names the person, never the address
-    mails: await q(`select n.id, n.at, n.deliver_at, n.sent_at, n.send_error, n.tries, coalesce(p.full_name, 'you') as person
-                    from notifications n left join profiles p on p.user_id = n.to_user where n.channel = 'email' order by n.id desc limit 50`),
-  }));
+  const { msg } = await searchParams;
+  return s.role === 'worker' ? <WorkerInbox s={s} msg={msg} /> : <ManagerInbox s={s} />;
+}
 
+async function WorkerInbox({ s, msg }: { s: Session; msg?: string }) {
+  const t = texts(s.lang);
+  const { rows, offers, swaps, today, reach } = await asUser(s.userId, async (q) => {
+    const rows = await q("select id, at, title, body, link, kind, ref_id, read_at, acted, acted_at from notifications where channel = 'inbox' and (to_user = app_user() or to_worker = my_worker()) order by id desc limit 100");
+    return {
+      rows,
+      // the offers the messages are about (a worker reads her own offers)
+      offers: await q('select id, status, expires_at, answered_at from offers where id = any($1::uuid[])', [rows.filter((r) => r.kind === 'offer' && r.ref_id).map((r) => r.ref_id)]),
+      // a colleague's question to swap: the request made in the same moment as the message
+      swaps: await q("select id, created_at, status from swap_requests where colleague_id = my_worker()"),
+      today: (await q<{ d: string }>('select app_today()::text as d'))[0].d,
+      reach: (await q<{ sms: boolean; email: boolean }>('select notify_sms as sms, notify_email as email from profiles where user_id = app_user()'))[0] ?? { sms: true, email: true },
+    };
+  });
+  const at = (d: Date) => (isoDay(d) === today ? time(d) : `${time(d)} · ${t.day(isoDay(d))}`);
+  const btn = 'flex min-h-[44px] w-full items-center justify-center rounded-xl text-sm font-semibold';
+
+  return (
+    <>
+      <Header session={s} current="/inbox" />
+      <main className="mx-auto w-full max-w-[480px] px-4 py-4">
+        <LangSwitch lang={s.lang} back="/inbox" label={t.languageLabel} />
+        <div className="mb-3 flex items-end justify-between gap-2">
+          <h1 className="text-2xl font-bold">{t.navInbox}</h1>
+          {rows.some((n) => !n.read_at) && <form action={markAllRead}><button className="min-h-[40px] text-sm font-semibold text-[#0B6B5E]">{t.markAll}</button></form>}
+        </div>
+        {msg && <p role="status" className="mb-3 rounded-xl border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-3 text-sm text-[#0A5449]">{plain(msg)}</p>}
+        <ul className="flex flex-col gap-2">
+          {rows.map((n) => (
+            <li key={n.id} id={`n-${n.id}`} className={`scroll-mt-4 rounded-xl border bg-white px-4 py-3 ${n.read_at ? 'border-[#DCE3DF]' : 'border-[#DCE3DF] border-l-4 border-l-[#0B6B5E]'}`}>
+              <div className="text-xs text-[#4B5A53]">{when(n.at)}</div>
+              <div className={n.read_at ? 'font-medium' : 'font-bold'}>{plain(n.title)}</div>
+              {n.body && <div className="text-sm text-[#4B5A53]">{plain(n.body)}</div>}
+              <div className="mt-2"><Action n={n} t={t} at={at} offers={offers} swaps={swaps} btn={btn} /></div>
+            </li>
+          ))}
+          {rows.length === 0 && <li className="rounded-xl border border-dashed border-[#C9D3CE] bg-white px-4 py-6 text-center text-sm text-[#4B5A53]">{t.inboxEmpty(reach.sms, reach.email)}</li>}
+        </ul>
+        <p className="mt-6 text-center"><Link href="/inbox/reach" className="inline-flex min-h-[40px] items-center text-sm text-[#4B5A53] underline">{t.reachLink}</Link></p>
+      </main>
+      <WorkerTabs session={s} current="inbox" />
+    </>
+  );
+}
+
+// The one action of a message, or what was done with it.
+function Action({ n, t, at, offers, swaps, btn }: { n: Row; t: Texts; at: (d: Date) => string; offers: Row[]; swaps: Row[]; btn: string }) {
+  if (n.acted_at) return <p className="text-sm font-semibold text-[#1D6B3E]">✓ {t.did(n.acted, at(n.acted_at))}</p>;
+  if (n.kind === 'offer') {
+    const o = offers.find((x) => x.id === n.ref_id);
+    if (!o) return null;                                     // an older offer message: answered on My week
+    if (o.status === 'accepted' || o.status === 'declined') return <p className="text-sm font-semibold text-[#1D6B3E]">✓ {t.did(o.status, at(o.answered_at ?? n.at))}</p>;
+    if (o.status !== 'pending') return <p className="text-sm text-[#6B7872]">{t.offerGone}</p>;
+    return (
+      <>
+        <p className="mb-1.5 text-xs font-semibold text-[#0B6B5E]">{t.answerBy(at(o.expires_at))}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <form action={answerOfferInInbox.bind(null, n.id, o.id, true)}><button className={`${btn} bg-[#0B6B5E] text-white`}>{t.accept}</button></form>
+          <form action={answerOfferInInbox.bind(null, n.id, o.id, false)}><button className={`${btn} border-[1.5px] border-[#0B6B5E] bg-white text-[#0B6B5E]`}>{t.decline}</button></form>
+        </div>
+        <p className="mt-1.5 text-center text-xs text-[#0A5449]">{t.sayingNo}</p>
+      </>
+    );
+  }
+  if (n.kind === 'question') {
+    const r = swaps.find((x) => new Date(x.created_at).getTime() === new Date(n.at).getTime());
+    if (!r || r.status !== 'asked') return <p className="text-sm text-[#6B7872]">{t.questionGone}</p>;
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <form action={answerSwapInInbox.bind(null, n.id, r.id, true)}><button className={`${btn} bg-[#0B6B5E] text-white`}>{t.accept}</button></form>
+        <form action={answerSwapInInbox.bind(null, n.id, r.id, false)}><button className={`${btn} border-[1.5px] border-[#0B6B5E] bg-white text-[#0B6B5E]`}>{t.decline}</button></form>
+      </div>
+    );
+  }
+  const one = n.kind === 'schedule' ? (['acknowledged', t.aAcknowledge] as const) : n.kind === 'answer' ? (['week', t.aSeeWeek] as const)
+    : n.kind === 'document' ? (['upload', t.aUpload] as const) : (['ok', t.aOk] as const);
+  return (
+    <form action={actOnNotice.bind(null, n.id, one[0])}>
+      <button className={`${btn} ${one[0] === 'ok' ? 'border border-[#C9D3CE] bg-white text-[#15201B]' : 'border-[1.5px] border-[#0B6B5E] bg-white text-[#0B6B5E]'}`}>{one[1]}</button>
+    </form>
+  );
+}
+
+async function ManagerInbox({ s }: { s: Session }) {
+  const inbox = await asUser(s.userId, (q) => q("select * from notifications where channel = 'inbox' and (to_user = app_user() or to_worker = my_worker()) order by id desc limit 50"));
   return (
     <>
       <Header session={s} current="/inbox" />
       <main className="mx-auto w-full max-w-[720px] px-4 py-6">
         <div className="mb-4 flex items-end justify-between">
-          <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">{s.role === 'worker' ? texts(s.lang).navInbox : 'Inbox'}</h1><Help topic="inbox" /></div>
+          <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Inbox</h1><Help topic="inbox" /></div>
           {inbox.some((n) => !n.read_at) && <form action={markAllRead}><button className="text-sm font-semibold text-[#0B6B5E]">Mark all read</button></form>}
         </div>
         <ul className="flex flex-col gap-2">
@@ -39,35 +126,10 @@ export default async function Inbox() {
               {n.body && <div className="text-sm text-[#4B5A53]">{plain(n.body)}</div>}
             </li>
           ))}
-          {inbox.length === 0 && <li className="text-sm text-[#4B5A53]">No messages yet. News about your shifts will show up here.</li>}
+          {inbox.length === 0 && <li className="text-sm text-[#4B5A53]">No messages yet. News about your restaurant will show up here.</li>}
         </ul>
-
-        <h2 className="mt-8 text-sm font-bold">E-mails {s.role === 'gm' ? '— to everyone in your restaurants' : 'to you'} <span className="font-normal text-[#4B5A53]">· an e-mail only says that a message is waiting in ShiftLex, never the message itself · none in demo mode · at night (22:00–08:00) they wait until 08:00, unless urgent</span></h2>
-        <ul className="mt-2 divide-y divide-[#EEF1EF] rounded-xl border border-[#DCE3DF] bg-white text-sm">
-          {mails.map((n) => (
-            <li key={n.id} className="flex flex-wrap items-center gap-x-2 px-4 py-2">
-              <span className="font-mono text-xs text-[#4B5A53]">{when(n.at)}</span><span>to {n.person}</span>
-              {n.sent_at ? <span className="rounded bg-[#D7EEDF] px-1.5 text-[11px] font-semibold text-[#1D6B3E]">sent {when(n.sent_at)}</span>
-                : n.send_error ? <span className="rounded bg-[#FDECE8] px-1.5 text-[11px] font-semibold text-[#8F2414]" title={n.send_error}>{n.tries >= 3 ? 'not sent' : 'will try again'} · {n.send_error.slice(0, 60)}</span>
-                : <span className="rounded bg-[#FFF1D6] px-1.5 text-[11px] font-semibold text-[#7A4B00]">waiting{n.deliver_at && new Date(n.deliver_at).getTime() > new Date(n.at).getTime() ? ` until ${when(n.deliver_at)}` : ''}</span>}
-            </li>
-          ))}
-          {mails.length === 0 && <li className="px-4 py-2 text-[#4B5A53]">No e-mails yet. They are made for people with a login of their own, on the real date.</li>}
-        </ul>
-
-        <h2 className="mt-8 text-sm font-bold">Text messages (SMS) {s.role === 'gm' ? '— to everyone in your restaurants' : 'to you'} <span className="font-normal text-[#4B5A53]">· test mode: shown here, not really sent · at night (22:00–08:00) they wait until 08:00, unless urgent</span></h2>
-        <ul className="mt-2 divide-y divide-[#EEF1EF] rounded-xl border border-[#DCE3DF] bg-white text-sm">
-          {sms.map((n) => (
-            <li key={n.id} className="px-4 py-2">
-              <span className="font-mono text-xs text-[#4B5A53]">{when(n.deliver_at)} → {n.phone}</span>
-              {new Date(n.deliver_at).getTime() > new Date(n.at).getTime() && <span className="ml-2 rounded bg-[#FFF1D6] px-1.5 text-[11px] font-semibold text-[#7A4B00]">waited until morning</span>}
-              <div>{plain(n.title)}</div>
-            </li>
-          ))}
-          {sms.length === 0 && <li className="px-4 py-2 text-[#4B5A53]">No text messages yet.</li>}
-        </ul>
+        <p className="mt-6 text-sm text-[#4B5A53]">The e-mails and text messages sent to your people are listed on <Link href="/sent" className="font-semibold text-[#0B6B5E] hover:underline">Sent messages</Link>.</p>
       </main>
-      {s.role === 'worker' && <WorkerTabs session={s} current="inbox" />}
     </>
   );
 }

@@ -5,8 +5,8 @@ import { texts } from '@/lib/worker-texts';
 
 const links: Record<Session['role'], { href: string; label: string }[]> = {
   worker: [{ href: '/me', label: 'My week' }],
-  manager: [{ href: '/schedule', label: 'Schedule' }, { href: '/staff', label: 'Staff' }, { href: '/patterns', label: 'Patterns' }, { href: '/month', label: 'Month end' }],
-  gm: [{ href: '/branches', label: 'All branches' }, { href: '/schedule', label: 'Schedule' }, { href: '/staff', label: 'Staff' }, { href: '/patterns', label: 'Patterns' }, { href: '/month', label: 'Month end' }],
+  manager: [{ href: '/schedule', label: 'Schedule' }, { href: '/staff', label: 'Staff' }, { href: '/patterns', label: 'Patterns' }, { href: '/month', label: 'Month end' }, { href: '/sent', label: 'Sent messages' }],
+  gm: [{ href: '/branches', label: 'All branches' }, { href: '/schedule', label: 'Schedule' }, { href: '/staff', label: 'Staff' }, { href: '/patterns', label: 'Patterns' }, { href: '/month', label: 'Month end' }, { href: '/sent', label: 'Sent messages' }],
 };
 
 export async function Header({ session, current }: { session: Session; current: string }) {

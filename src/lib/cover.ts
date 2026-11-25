@@ -140,12 +140,12 @@ async function notifyOffer(q: Query, offerId: string) {
   const where = o.worker_code && o.worker_code[0] !== o.zone[0] ? ` in branch ${o.zone[0]}` : '';
   const span = `${o.start_time.slice(0, 5)}–${o.end_time.slice(0, 5)}`;
   if (o.takeover_of) {   // the remaining hours of someone who leaves early or comes late
-    await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Can you do ${dayMonth(o.day)} ${span} for ${o.takeover_of}${where}?`,
-      `${Number(o.rate) >= 2 ? 'Double pay (2×)' : 'Normal pay'}. Answer on My week by ${o.reply_by}. No reason needed.`, '/me', o.urgent]);
+    await q("select notify(null, $1, $2, $3, $4, true, $5, 'offer', $6)", [o.worker_id, `Can you do ${dayMonth(o.day)} ${span} for ${o.takeover_of}${where}?`,
+      `${Number(o.rate) >= 2 ? 'Double pay (2×)' : 'Normal pay'}. Answer on My week by ${o.reply_by}. No reason needed.`, '/me', o.urgent, offerId]);
     return;
   }
-  await q('select notify(null, $1, $2, $3, $4, true, $5)', [o.worker_id, `Shift offer: ${o.zone} ${dayMonth(o.day)} ${span}`,
-    `Paid ${o.rate}× (your rest day). Reply by ${o.reply_by}. Declining is free and never counted against you.`, '/me', o.urgent]);
+  await q("select notify(null, $1, $2, $3, $4, true, $5, 'offer', $6)", [o.worker_id, `Shift offer: ${o.zone} ${dayMonth(o.day)} ${span}`,
+    `Paid ${o.rate}× (your rest day). Reply by ${o.reply_by}. Declining is free and never counted against you.`, '/me', o.urgent, offerId]);
 }
 
 // The other branch's manager (or the GM) answers a lending request.

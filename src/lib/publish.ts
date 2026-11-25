@@ -18,6 +18,8 @@ export async function publishWeek(q: Query, userId: string, branchId: string, mo
     [{ id: weekId }] = await q('insert into schedule_weeks (branch_id, week_start, generated_at) values ($1, $2, app_now()) returning id', [branchId, monday]);
   }
   const [{ now }] = await q('update schedule_weeks set published_at = app_now(), published_by = $1 where id = $2 returning published_at as now', [userId, weekId]);
+  // every worker of the restaurant who works that week gets a message (Inbox, and SMS unless switched off)
+  await q('select notify_week_sent($1, $2, null)', [branchId, monday]);
   const late = checkPublish(now, monday);
   return late.length
     ? `Week ${isoWeek(monday)} is sent to workers. ${oneLine(late[0], isoWeek(monday))}`

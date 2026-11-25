@@ -174,6 +174,20 @@ const en = {
     'data:open': 'You already asked for this; wait for the answer first.',
   } as Record<string, string>,
 
+  // ---------- Inbox: one list, one action per message (25 Nov 2026) ----------
+  inboxEmpty: (sms: boolean, email: boolean): string => `No messages. When your shifts change, you’ll see it here${sms ? ' and get an SMS' : email ? ' and get an e-mail' : ''}.`,
+  markAll: 'Mark all as read',
+  answerBy: (when: string) => `Answer by ${when}`,
+  aAcknowledge: 'Acknowledged', aSeeWeek: 'See my week', aUpload: 'Upload new one', aOk: 'OK',
+  did: (action: string, when: string): string => ({ accepted: `You accepted at ${when}`, declined: `You declined at ${when}`, acknowledged: `You acknowledged at ${when}`,
+    week: `You opened your week at ${when}`, upload: `You opened the upload at ${when}`, ok: `You marked it OK at ${when}` } as Record<string, string>)[action] ?? when,
+  offerGone: 'This offer is no longer open.', questionGone: 'This question was answered already.',
+  reachLink: 'How we reach you', reachTitle: 'How we reach you',
+  reachSms: 'Text messages (SMS)', reachEmail: 'E-mail (“a message is waiting”)', reachOn: 'On', reachOff: 'Off',
+  reachNight: 'At night (22:00–08:00) we wait until morning, unless it’s urgent.',
+  reachAlways: 'Every message is always here in Inbox, whatever you choose.',
+  reachSave: 'Save', reachSaved: 'Saved.',
+
   // first visit
   guideTitle: 'Welcome — three things to know', guideGotIt: 'Got it', guideOf: (i: number) => `${i} of 3`,
   guide: [
@@ -367,6 +381,19 @@ const lt: Texts = {
     'data:iban': 'Tai neteisingas banko sąskaitos numeris (IBAN). Patikrinkite skaitmenis.', 'data:address': 'Įrašykite visą adresą (5–200 ženklų).',
     'data:open': 'To jau prašėte; pirmiausia sulaukite atsakymo.',
   },
+
+  inboxEmpty: (sms, email) => `Pranešimų nėra. Kai pasikeis Jūsų pamainos, tai matysite čia${sms ? ' ir gausite SMS' : email ? ' ir gausite el. laišką' : ''}.`,
+  markAll: 'Pažymėti visus kaip perskaitytus',
+  answerBy: (when) => `Atsakykite iki ${when}`,
+  aAcknowledge: 'Susipažinau', aSeeWeek: 'Žiūrėti savo savaitę', aUpload: 'Įkelti naują', aOk: 'Gerai',
+  did: (action, when) => ({ accepted: `Sutikote ${when}`, declined: `Atsisakėte ${when}`, acknowledged: `Susipažinote ${when}`,
+    week: `Atidarėte savo savaitę ${when}`, upload: `Atidarėte įkėlimą ${when}`, ok: `Pažymėjote ${when}` } as Record<string, string>)[action] ?? when,
+  offerGone: 'Šis pasiūlymas nebegalioja.', questionGone: 'Į šį klausimą jau atsakyta.',
+  reachLink: 'Kaip su Jumis susisiekiame', reachTitle: 'Kaip su Jumis susisiekiame',
+  reachSms: 'SMS žinutės', reachEmail: 'El. paštas („laukia pranešimas“)', reachOn: 'Įjungta', reachOff: 'Išjungta',
+  reachNight: 'Naktį (22:00–08:00) laukiame ryto, nebent reikalas skubus.',
+  reachAlways: 'Visi pranešimai visada yra čia, skiltyje „Pranešimai“, kad ir ką pasirinktumėte.',
+  reachSave: 'Išsaugoti', reachSaved: 'Išsaugota.',
 
   guideTitle: 'Sveiki – trys dalykai, kuriuos verta žinoti', guideGotIt: 'Supratau', guideOf: (i) => `${i} iš 3`,
   guide: [

@@ -4,11 +4,8 @@
 // The answers are written in the worker's language (src/lib/worker-texts.ts).
 import { redirect } from 'next/navigation';
 import { requireRole } from '@/lib/session';
+import { answerOfferFor } from '@/lib/offer-answer';
 import { asUser } from '@/lib/db';
-import { addDays } from '@/lib/dates';
-import { checkWorker, type WorkShift } from '@/lib/rules/rules';
-import { oneLine } from '@/lib/rules/messages';
-import { SYSTEM_USER, sendNextOffer } from '@/lib/cover';
 import { sendHoliday } from '@/lib/holiday';
 import { holidayError, isLang, texts } from '@/lib/worker-texts';
 
@@ -35,34 +32,13 @@ export async function reportSickDays(form: FormData) {
   back(msg);
 }
 
-// Accept or decline a cover offer. Before accepting, the rules engine checks the worker's own week once more.
+// Accept or decline a cover offer (the buttons on My week). The Inbox uses answerOfferFor below.
 export async function answerOffer(offerId: string, accept: boolean) {
   const s = await requireRole('worker');
-  const t = texts(s.lang);
-  let msg: string, coverId = '', result = '';
-  try {
-    msg = await asUser(s.userId, async (q) => {
-      const [o] = await q("select * from offers where id = $1 and status = 'pending'", [offerId]);
-      if (!o) return t.offerClosed;
-      coverId = o.cover_id;
-      if (accept) {
-        const mine = await q<WorkShift>('select id, worker_id, day, start_time, end_time, kind, rate, station_id from v_shifts where worker_id = $1 and day between $2 and $3',
-          [s.workerId, addDays(o.day, -7), addDays(o.day, 7)]);
-        const problems = checkWorker([...mine, { id: 'offer', worker_id: s.workerId, day: o.day, start_time: o.start_time, end_time: o.end_time, kind: 'cover', rate: o.rate }],
-          { from: o.day, to: o.day }).filter((v) => v.level === 'error');
-        if (problems.length) return t.offerCannot(problems.map((v) => oneLine(v)).join(' '));
-      }
-      const [{ r }] = await q('select answer_offer($1, $2) as r', [offerId, accept]);
-      result = r;
-      return r === 'accepted' ? t.offerAccepted : r === 'declined' ? t.offerDeclined : t.offerExpired;
-    });
-    // declined or expired → the system asks the next person in the branch straight away
-    if (result === 'declined' || result === 'expired') await asUser(SYSTEM_USER, (q) => sendNextOffer(q, coverId, { userId: SYSTEM_USER, role: 'gm' }));
-  } catch (e) {
-    msg = t.notSaved((e as Error).message);
-  }
-  back(msg);
+  back((await answerOfferFor(s, offerId, accept)).msg);
 }
+
+
 
 // "Leave early or come late": the request is made inside the database, which checks that the shift really is this
 // worker's (request_leave). The answer comes back on this page.
