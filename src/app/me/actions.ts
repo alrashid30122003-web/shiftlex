@@ -73,11 +73,11 @@ export async function sendLeaveRequest(form: FormData) {
   try {
     const [{ manager }] = await asUser(s.userId, (q) => q('select request_leave($1, $2, $3::time, $4) as manager',
       [String(form.get('shift')), String(form.get('mode')), String(form.get('time')), String(form.get('missing'))]));
-    msg = t.requestSent(manager);
+    msg = t.sentTo(manager);
   } catch (e) {
     msg = t.notSent(`${(e as Error).message}.`);
   }
-  to('/requests', msg, '#leave');
+  to('/requests', msg, '#mine');
 }
 
 // The language switch (LT / EN): remembered with the login, so it is the same on every phone the worker uses.
@@ -107,15 +107,16 @@ export async function sendHolidayRequest(form: FormData) {
   const t = texts(s.lang);
   const day = (v: FormDataEntryValue | null) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : '');
   const from = day(form.get('from')), until = day(form.get('to'));
+  const paid = form.get('paid') !== 'no';   // "unpaid day off" does not use the holiday days
   let msg: string;
   if (!from || !until) msg = t.notSent(t.holidayErrors.order);
   else {
     try {
-      await asUser(s.userId, (q) => sendHoliday(q, s.workerId!, from, until));
-      msg = t.holidaySent;
+      const manager = await asUser(s.userId, (q) => sendHoliday(q, s.workerId!, from, until, paid));
+      msg = `${t.writtenMade} ${t.sentTo(manager)}`;
     } catch (e) {
       msg = t.notSent(holidayError(t, (e as Error).message));
     }
   }
-  to('/requests', msg, '#holiday');
+  to('/requests', msg, '#mine');
 }

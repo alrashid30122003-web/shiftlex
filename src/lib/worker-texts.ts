@@ -133,6 +133,47 @@ const en = {
   lfSend: 'Send request',
   lfSummary: null as null | ((leave: boolean, at: string, start: string, end: string) => string),   // English: the long summary of src/lib/leave.ts
 
+  // ---------- the Requests page: five kinds, one list (25 Nov 2026) ----------
+  sentTo: (manager: string) => `Sent to ${manager}. You’ll get the answer here and in Inbox.`,
+  sentSwap: (colleague: string, manager: string) => `Sent to ${colleague} first, then to ${manager}. You’ll get the answer here and in Inbox.`,
+  writtenMade: 'The written request was made for you.',
+  askWhat: 'What would you like to ask?',
+  kHoliday: 'Holiday', kLeave: 'Leave early or come late', kSwap: 'Swap a shift', kDays: 'Days I can’t work', kData: 'Certificate or my details',
+  paidHoliday: 'Paid holiday', paidHint: 'uses your holiday days', unpaidDayOff: 'Unpaid day off', unpaidHint: 'no pay; your holiday days stay',
+  usesLine: (x: number, left: number) => `This uses ${x} of your days · ${n1(left)} left after`,
+  unpaidLine: (x: number, left: number) => `${x} working day${x === 1 ? '' : 's'} without pay · your ${n1(left)} holiday days stay`,
+  swapHow: 'First your colleague says yes, then ShiftLex checks the work-time rules for both of you, then your manager decides.',
+  swapMine: 'My shift (my colleague takes it)', swapWho: 'Colleague', swapTheirs: 'Their shift (I take it)', swapPick: 'Choose…',
+  swapLine: (mine: string, theirs: string, name: string) => `You would work ${theirs} instead of ${mine}; ${name} would work ${mine}.`,
+  swapNoMine: 'You have no coming shifts to swap.', swapNoOne: 'Nobody who works at your station has coming shifts to swap with.',
+  swapSend: 'Ask to swap',
+  incomingTitle: (name: string) => `${name} asks to swap a shift with you`,
+  incomingLine: (name: string, youWork: string, theyWork: string) => `You would work ${youWork}; ${name} would work your ${theyWork}.`,
+  swapAccepted: 'Thank you. ShiftLex checks the work-time rules now; then your manager decides.',
+  swapBroken: 'You both agree, but the swap would break a work-time rule, so it stops here:',
+  swapDeclined: 'Declined. That is completely fine — it is never counted against you.',
+  daysFrom: 'First day', daysTo: 'Last day', daysReason: 'Reason (optional)', daysReasonHint: 'Only your manager sees it.',
+  daysExtra: 'I’d like extra shifts on other days', daysSend: 'Send',
+  dataWhat: 'What do you need?', dCertificate: 'A work certificate', dBank: 'Change my bank account', dPhone: 'Change my phone number', dAddress: 'Change my address',
+  dNow: (v: string) => `Now: ${v}`, dNoneYet: 'Now: not given yet', dPurpose: 'What is it for? (optional)', dNew: 'New',
+  dBankHint: 'Your IBAN, e.g. LT12 3456 …', dSavedWhen: 'It is saved when your manager confirms.', dSend: 'Send',
+  myAll: 'My requests', noneYet: 'No requests yet.',
+  lHoliday: (paid: boolean): string => (paid ? 'Holiday' : 'Unpaid days off'), lSwap: (name: string) => `Swap with ${name}`, lSwapFrom: (name: string) => `${name} asked you to swap`,
+  lDays: 'Days I can’t work', lData: (k: string) => ({ certificate: 'Work certificate', bank_account: 'New bank account', phone: 'New phone number', address: 'New address' } as Record<string, string>)[k] ?? k,
+  sAsked: (name: string) => `waiting for ${name}`, sDeclined: (name: string) => `${name} said no`, sChecking: 'checking the rules',
+  sBroken: 'not possible', sWaiting: 'waiting for your manager', sApproved: 'approved', sRefused: 'your manager said no',
+  wantsExtraNote: 'you’d like extra shifts on other days', certificateReady: 'the certificate is in Documents',
+  certTitle: 'Work certificates',
+  reqErrors: {
+    'swap:worker': 'Only a worker can ask for a swap.', 'swap:mine': 'Choose one of your own coming shifts.', 'swap:theirs': 'Choose one of your colleague’s coming shifts.',
+    'swap:past': 'One of the shifts is in the past.', 'swap:open': 'One of these shifts is already in a swap that is not answered yet.',
+    'days:worker': 'Only a worker can send this.', 'days:order': 'Choose the first and the last day.', 'days:past': 'The first day is in the past.',
+    'days:long': 'Please send at most two months at a time.', 'days:overlap': 'You already sent some of these days.',
+    'data:worker': 'Only a worker can send this.', 'data:kind': 'Choose what you need.', 'data:phone': 'Write a phone number, e.g. +370 600 00000.',
+    'data:iban': 'This is not a correct bank account number (IBAN). Check the digits.', 'data:address': 'Write the whole address (5–200 letters).',
+    'data:open': 'You already asked for this; wait for the answer first.',
+  } as Record<string, string>,
+
   // first visit
   guideTitle: 'Welcome — three things to know', guideGotIt: 'Got it', guideOf: (i: number) => `${i} of 3`,
   guide: [
@@ -287,6 +328,46 @@ const lt: Texts = {
   lfSend: 'Siųsti prašymą',
   lfSummary: (leave, at, start, end) => (leave ? `Dirbsite ${start}–${at}. Likusias valandas iki ${end} sutvarkys vadovas.` : `Dirbsite ${at}–${end}. Valandas nuo ${start} sutvarkys vadovas.`),
 
+  sentTo: (manager) => `Išsiųsta: ${manager}. Atsakymą gausite čia ir skiltyje „Pranešimai“.`,
+  sentSwap: (colleague, manager) => `Išsiųsta pirmiausia ${colleague}, paskui ${manager}. Atsakymą gausite čia ir skiltyje „Pranešimai“.`,
+  writtenMade: 'Prašymas raštu parengtas už Jus.',
+  askWhat: 'Ko norėtumėte paprašyti?',
+  kHoliday: 'Atostogos', kLeave: 'Išeiti anksčiau arba ateiti vėliau', kSwap: 'Apsikeisti pamaina', kDays: 'Dienos, kai negaliu dirbti', kData: 'Pažyma arba mano duomenys',
+  paidHoliday: 'Apmokamos atostogos', paidHint: 'naudojamos Jūsų atostogų dienos', unpaidDayOff: 'Nemokama laisva diena', unpaidHint: 'be užmokesčio; atostogų dienos nesikeičia',
+  usesLine: (x, left) => `Tam reikės ${x} Jūsų atostogų d. · po to liks ${n1(left)}`,
+  unpaidLine: (x, left) => `${x} darbo d. be užmokesčio · Jūsų ${n1(left)} atostogų d. nesikeičia`,
+  swapHow: 'Pirmiausia sutinka kolega, tada ShiftLex patikrina darbo laiko taisykles abiem, tada sprendžia vadovas.',
+  swapMine: 'Mano pamaina (ją perima kolega)', swapWho: 'Kolega', swapTheirs: 'Kolegos pamaina (ją perimu aš)', swapPick: 'Pasirinkite…',
+  swapLine: (mine, theirs, name) => `Jūs dirbtumėte ${theirs} vietoje ${mine}; ${name} dirbtų ${mine}.`,
+  swapNoMine: 'Neturite būsimų pamainų, kuriomis galėtumėte keistis.', swapNoOne: 'Nė vienas Jūsų darbo vietos kolega neturi būsimų pamainų, kuriomis galėtumėte keistis.',
+  swapSend: 'Siūlyti apsikeisti',
+  incomingTitle: (name) => `${name} siūlo apsikeisti pamainomis`,
+  incomingLine: (name, youWork, theyWork) => `Jūs dirbtumėte ${youWork}; ${name} dirbtų Jūsų ${theyWork}.`,
+  swapAccepted: 'Ačiū. ShiftLex dabar tikrina darbo laiko taisykles; paskui sprendžia vadovas.',
+  swapBroken: 'Abu sutinkate, bet pasikeitus būtų pažeista darbo laiko taisyklė, todėl prašymas sustabdytas:',
+  swapDeclined: 'Atsisakyta. Viskas gerai – tai niekada nevertinama prieš Jus.',
+  daysFrom: 'Pirma diena', daysTo: 'Paskutinė diena', daysReason: 'Priežastis (nebūtina)', daysReasonHint: 'Ją mato tik Jūsų vadovas.',
+  daysExtra: 'Kitomis dienomis norėčiau papildomų pamainų', daysSend: 'Siųsti',
+  dataWhat: 'Ko Jums reikia?', dCertificate: 'Pažymos iš darbo', dBank: 'Pakeisti banko sąskaitą', dPhone: 'Pakeisti telefono numerį', dAddress: 'Pakeisti adresą',
+  dNow: (v) => `Dabar: ${v}`, dNoneYet: 'Dabar: dar nenurodyta', dPurpose: 'Kam ji reikalinga? (nebūtina)', dNew: 'Nauja',
+  dBankHint: 'Jūsų IBAN, pvz. LT12 3456 …', dSavedWhen: 'Išsaugoma, kai patvirtina vadovas.', dSend: 'Siųsti',
+  myAll: 'Mano prašymai', noneYet: 'Prašymų dar nėra.',
+  lHoliday: (paid) => (paid ? 'Atostogos' : 'Nemokamos laisvos dienos'), lSwap: (name) => `Pasikeitimas su ${name}`, lSwapFrom: (name) => `${name} siūlė apsikeisti`,
+  lDays: 'Dienos, kai negaliu dirbti', lData: (k) => ({ certificate: 'Pažyma iš darbo', bank_account: 'Nauja banko sąskaita', phone: 'Naujas telefono numeris', address: 'Naujas adresas' } as Record<string, string>)[k] ?? k,
+  sAsked: (name) => `laukiama: ${name}`, sDeclined: (name) => `${name} nesutiko`, sChecking: 'tikrinamos taisyklės',
+  sBroken: 'negalima', sWaiting: 'laukiama vadovo atsakymo', sApproved: 'patvirtinta', sRefused: 'vadovas nesutiko',
+  wantsExtraNote: 'kitomis dienomis norite papildomų pamainų', certificateReady: 'pažyma yra skiltyje „Dokumentai“',
+  certTitle: 'Pažymos iš darbo',
+  reqErrors: {
+    'swap:worker': 'Keistis gali tik darbuotojas.', 'swap:mine': 'Pasirinkite vieną savo būsimų pamainų.', 'swap:theirs': 'Pasirinkite vieną kolegos būsimų pamainų.',
+    'swap:past': 'Viena iš pamainų jau praėjo.', 'swap:open': 'Dėl vienos iš šių pamainų jau laukiama atsakymo.',
+    'days:worker': 'Tai gali siųsti tik darbuotojas.', 'days:order': 'Pasirinkite pirmą ir paskutinę dieną.', 'days:past': 'Pirma diena jau praėjo.',
+    'days:long': 'Vienu kartu siųskite ne daugiau kaip du mėnesius.', 'days:overlap': 'Dalį šių dienų jau siuntėte.',
+    'data:worker': 'Tai gali siųsti tik darbuotojas.', 'data:kind': 'Pasirinkite, ko reikia.', 'data:phone': 'Įrašykite telefono numerį, pvz. +370 600 00000.',
+    'data:iban': 'Tai neteisingas banko sąskaitos numeris (IBAN). Patikrinkite skaitmenis.', 'data:address': 'Įrašykite visą adresą (5–200 ženklų).',
+    'data:open': 'To jau prašėte; pirmiausia sulaukite atsakymo.',
+  },
+
   guideTitle: 'Sveiki – trys dalykai, kuriuos verta žinoti', guideGotIt: 'Supratau', guideOf: (i) => `${i} iš 3`,
   guide: [
     { title: 'Viršuje – kita Jūsų pamaina', text: 'Po ja – Jūsų savaitė. Kitas savaites rodo rodyklės po savaite.' },
@@ -345,7 +426,10 @@ export const texts = (lang: string | null | undefined): Texts => TEXTS[isLang(la
 
 // The server's error codes of request_holiday ("holiday:left:5:3") in the worker's own words.
 export function holidayError(t: Texts, message: string): string {
-  const [, code, a, b] = message.split(':');
+  const [kind, code, a, b] = message.split(':');
+  if (kind !== 'holiday') return t.reqErrors[`${kind}:${code}`] ?? message;
   if (code === 'left') return t.notEnough(Number(a), Number(b));
   return t.holidayErrors[code] ?? message;
 }
+// any request's error code ('swap:open', 'data:iban', 'holiday:left:5:3') in the worker's words
+export const requestError = holidayError;

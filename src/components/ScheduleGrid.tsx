@@ -26,14 +26,17 @@ const cellStyle: Record<string, string> = {
 export const flags = (v: Violation, day: string) =>
   ['R2', 'R3', 'R5', 'R7'].includes(v.rule) ? day >= v.days[0] && day <= v.days[1] : v.days.includes(day);
 
-export function ScheduleGrid({ stations, workers, shifts, branch, days, today, closed = [], busy = [], busyHref, splits = [], violations = [], moveHref, coverHref, addHref, selected }: {
+export function ScheduleGrid({ stations, workers, shifts, branch, days, today, closed = [], busy = [], busyHref, splits = [], violations = [], moveHref, coverHref, addHref, selected, unavailable = [], wantsExtra = [] }: {
   stations: Station[]; workers: Worker[]; shifts: Shift[]; branch: string; days: string[]; today?: string;
   closed?: string[];     // public holidays on which this restaurant is closed
   busy?: { day: string; note: string }[]; busyHref?: (day: string) => string | null;
   splits?: LeaveRow[];   // approved "leave early / come late" of these days
   violations?: Violation[]; moveHref?: (s: Shift) => string | null; coverHref?: (s: Shift) => string;
   addHref?: (workerId: string, day: string) => string | null; selected?: string;
+  // days people can't work (approved, or asked and not answered yet), and who would like extra shifts (worker requests)
+  unavailable?: { worker_id: string; day: string; status: 'approved' | 'waiting'; reason: string | null }[]; wantsExtra?: string[];
 }) {
+  const cantWork = (wid: string, day: string) => unavailable.find((u) => u.worker_id === wid && u.day === day);
   const problems = (wid: string) => violations.filter((v) => v.worker_id === wid && v.level === 'error');
   const byWorker = (wid: string | null, day: string) => shifts.find((s) => s.worker_id === wid && s.day === day);
   // leave early / come late: the shortened shift, and the row with the remaining hours
@@ -137,6 +140,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
                 <div key={w.id} className="contents">
                   <div className="self-center text-sm">
                     <span className="font-semibold">{w.full_name}</span> <span className="font-mono text-xs text-[#4B5A53]">{w.code}</span>
+                    {wantsExtra.includes(w.id) && <span className="ml-1 whitespace-nowrap rounded-full bg-[#E2F2EE] px-2 py-px text-[11px] font-semibold text-[#0A5449]" title="Asked for extra shifts (Requests)">wants extra shifts</span>}
                     <span className="ml-2 whitespace-nowrap rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]" title={w.pattern ? `Work pattern: ${w.pattern}` : undefined}>{[w.tag ?? (w.pattern ? w.weekName : 'by hand'), `${n(hours(w.id))} h`].filter(Boolean).join(' · ')}</span>
                     {problems(w.id).length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
@@ -153,10 +157,14 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
                     const red = s && s.kind !== 'sick' && problems(w.id).some((v) => flags(v, d));
                     const href = s ? (moveHref ? moveHref(s) : null) : (addHref ? addHref(w.id, d) : null);
                     const cls = `block min-h-[52px] rounded-lg border px-2 py-1.5 text-xs ${red ? 'border-[1.5px] border-[#C2412C] bg-[#FDECE8] text-[#8F2414]' : cellStyle[kind]} ${s && s.id === selected ? 'ring-2 ring-[#0B6B5E]' : ''} ${href ? 'hover:border-[#0B6B5E]' : ''}`;
-                    const body = !s ? 'day off' : s.kind === 'sick' ? <><b>sick</b><br />{plain(s.note)}</> : s.kind === 'leave' ? <b>leave</b>
+                    const cw = cantWork(w.id, d);
+                    // can't work (a request): on a day off it says so; on a planned shift it is a warning to the planner
+                    const cwLine = cw && <span className={`block text-[11px] font-semibold ${s ? 'text-[#8F2414]' : 'text-[#4B5A53]'}`} title={cw.reason ? `“${cw.reason}”` : undefined}>{cw.status === 'approved' ? 'can’t work' : 'asks: can’t work'}</span>;
+                    const body0 = !s ? 'day off' : s.kind === 'sick' ? <><b>sick</b><br />{plain(s.note)}</> : s.kind === 'leave' ? <b>leave</b>
                       : leftEarly(s.id) ? <span className="text-[#6B7872]">{leftEarly(s.id)!.mode === 'leave' ? 'leaves early' : 'comes late'} {hm(leftEarly(s.id)!.at_time)}</span>
                       : takesOver(s.id) ? <span className="text-[#6B7872]">{takesOver(s.id)!.mode === 'leave' ? 'takes over' : 'covers until'} {hm(takesOver(s.id)!.at_time)}</span>
                       : <><b title={usual && sameAs(s) !== usualKey ? paidTip(s) : undefined}>{hm(s.start_time)}–{hm(s.end_time)}</b>{s.rate > 1 ? <span className="block">{pay(s.rate)}</span> : ''}{kindWord(s.kind) ? <span className="block">{kindWord(s.kind)}</span> : ''}</>;
+                    const body = cw ? <>{!s ? null : body0}{cwLine}</> : body0;
                     return href
                       ? <a key={d} href={href} title={!s ? 'Add a shift on this day' : s.kind === 'leave' ? 'Take the leave away' : handOver ? `${paidTip(s)}${s.rate > 1 ? ` · ${pay(s.rate)}` : ''}. Click to change, move or remove this shift` : 'Change, move or remove this shift'} className={cls}>{body}</a>
                       : <div key={d} title={s && handOver ? `${paidTip(s)}${s.rate > 1 ? ` · ${pay(s.rate)}` : ''}` : undefined} className={cls}>{body}</div>;

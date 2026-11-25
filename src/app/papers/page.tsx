@@ -24,7 +24,7 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
     return { today, data: await loadPapers(q, s.workerId!, today) };
   });
   if (!data) return <p className="p-8">Not found.</p>;
-  const { worker: w, contracts, papers, average } = data;
+  const { worker: w, contracts, papers, average, certificates } = data;
   const [current, ...older] = contracts;
   const fact = 'flex justify-between gap-3 border-b border-[#EEF1EF] py-2 text-sm last:border-0';
   const line = (p: (typeof papers)[number]) => {
@@ -96,6 +96,15 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
             ))}
           </ul>
         </section>
+        {/* work certificates the manager made on her request (Requests → Certificate or my details) */}
+        {certificates.length > 0 && (
+          <section id="certificates" className="mt-4 scroll-mt-4 rounded-2xl border border-[#DCE3DF] bg-white px-4 py-3.5">
+            <h2 className="font-bold">{t.certTitle}</h2>
+            <ul className="mt-1 grid gap-1 text-sm">
+              {certificates.map((c) => <li key={c.id}><a href={`/papers/${c.id}`} target="_blank" rel="noopener" className="inline-flex min-h-[40px] items-center text-[#0B6B5E] underline">{t.addedOn(t.dateYear(isoDay(c.uploaded_at)))}</a></li>)}
+            </ul>
+          </section>
+        )}
         <p className="mt-4 text-xs text-[#4B5A53]">{t.papersPrivate}</p>
       </main>
       <WorkerTabs session={s} current="documents" />

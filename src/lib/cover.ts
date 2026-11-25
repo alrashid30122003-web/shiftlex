@@ -15,6 +15,8 @@ export type Actor = { userId: string; role: 'manager' | 'gm' };
 export type Candidate = {
   id: string; code: string; full_name: string; branch: string; branch_id: string;
   tier: 1 | 2 | 3; tierLabel: string; hours: number; away: boolean; problems: Violation[]; asked: string | null;
+  cantWork: boolean;     // said they can't work that day (an approved request): not offered
+  wantsExtra: boolean;   // asked for extra shifts
   reserve: boolean;   // not on a station of their own
 };
 
@@ -75,6 +77,9 @@ export async function rankFor(q: Query, c: CoverTarget, asked: { worker_id: stri
   if (people.length === 0) return [];
 
   const shifts = await q<WorkShift>('select * from candidate_shifts($1::uuid[], $2, $3)', [people.map((p) => p.id), addDays(c.day, -7), addDays(c.day, 7)]);
+  // days they can't work and who would like extra shifts (worker requests; read through functions, also for other restaurants)
+  const cant = new Set((await q<{ o_worker: string }>('select o_worker from cant_work($1::uuid[], $2, $2)', [people.map((p) => p.id), c.day])).map((r) => r.o_worker));
+  const extra = new Set((await q<{ id: string }>('select wants_extra($1::uuid[]) as id', [people.map((p) => p.id)])).map((r) => r.id));
   return people.map((p) => {
     const theirs = shifts.filter((s) => s.worker_id === p.id);
     const away = theirs.some((s) => (s.kind === 'sick' || s.kind === 'leave') && (s.day === c.day || s.day === addDays(c.day, -1)));
@@ -85,11 +90,12 @@ export async function rankFor(q: Query, c: CoverTarget, asked: { worker_id: stri
     const problems = checkWorker([...theirs, cover], { from: c.day, to: c.day }).filter((v) => v.level === 'error');
     const week = theirs.filter((s) => s.day > addDays(c.day, -7) && s.day < addDays(c.day, 7) && s.kind !== 'sick');
     return { id: p.id, code: p.code, full_name: p.full_name, branch: p.branch, branch_id: p.branch_id, tier: p.tier, tierLabel: p.tierLabel, reserve: !p.station_id,
-      hours: week.reduce((h, s) => h + hours(s), 0), away, problems, asked: asked.find((a) => a.worker_id === p.id)?.status ?? null };
-  }).sort((a, b) => a.tier - b.tier || Number(a.away) - Number(b.away) || a.problems.length - b.problems.length || a.hours - b.hours || a.code.localeCompare(b.code));
+      hours: week.reduce((h, s) => h + hours(s), 0), away, problems, asked: asked.find((a) => a.worker_id === p.id)?.status ?? null,
+      cantWork: cant.has(p.id), wantsExtra: extra.has(p.id) };
+  }).sort((a, b) => a.tier - b.tier || Number(a.away || a.cantWork) - Number(b.away || b.cantWork) || a.problems.length - b.problems.length || a.hours - b.hours || a.code.localeCompare(b.code));
 }
 
-const canAsk = (x: Candidate) => !x.away && x.problems.length === 0 && x.asked === null;
+const canAsk = (x: Candidate) => !x.away && !x.cantWork && x.problems.length === 0 && x.asked === null;
 
 // Sends one offer. Another branch's worker: waits for their manager's approval, unless a (human) GM sends it.
 export async function sendOffer(q: Query, coverId: string, workerId: string, actor: Actor, automatic = false): Promise<string> {
@@ -99,7 +105,7 @@ export async function sendOffer(q: Query, coverId: string, workerId: string, act
   if (busy) return 'An offer is already waiting for an answer — one offer at a time.';
   const cand = (await rankCandidates(q, coverId)).find((x) => x.id === workerId);
   if (!cand) return 'This worker cannot be offered this shift.';
-  if (!canAsk(cand)) return `${cand.full_name} cannot be offered: ${cand.away ? 'sick or on leave' : cand.asked ? 'already asked' : `it would break the law (${cand.problems.map((v) => explain(v).title.toLowerCase()).join(', ')})`}.`;
+  if (!canAsk(cand)) return `${cand.full_name} cannot be offered: ${cand.away ? 'sick or on leave' : cand.cantWork ? 'they said they can’t work that day' : cand.asked ? 'already asked' : `it would break the law (${cand.problems.map((v) => explain(v).title.toLowerCase()).join(', ')})`}.`;
 
   const approved = cand.tier < 3 || (actor.role === 'gm' && actor.userId !== SYSTEM_USER);
   const rate = payFor(c);

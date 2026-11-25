@@ -12,6 +12,8 @@ import { RuleCards } from '@/components/RuleCard';
 import { LeaveRequestCard } from '@/components/LeaveCard';
 import { HolidayRequestCard } from '@/components/HolidayCard';
 import { holidayCards } from '@/lib/holiday';
+import { availability, dataCards, daysCards, swapCards } from '@/lib/requests';
+import { DataCard, DaysCard, SwapCard } from '@/components/RequestCards';
 import { leaveClashes } from '@/lib/worker';
 import { coverOffers, loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
@@ -103,12 +105,18 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       splits: await approvedLeaves(q, { branchId: branch.id, from: days[0], to: days[6] }),
       // holiday requests waiting for an answer (any week), each with who can cover
       holidays: await holidayCards(q, branch.id),
+      // the other worker requests waiting for an answer: swaps both agreed to, days someone can't work, certificates and data
+      swaps: await swapCards(q, branch.id),
+      daysAsked: await daysCards(q, branch.id),
+      dataAsked: await dataCards(q, branch.id),
+      // for planning this week: days people can't work, and who would like extra shifts
+      avail: await availability(q, branch.id, days[0], days[6]),
       owes: params.owes ? (await q<LeaveRow>(`select ${LEAVE_COLUMNS} from leave_requests where id = $1 and branch_id = $2 and status = 'approved' and missing = 'makeup'`, [params.owes, branch.id]))[0] ?? null : null,
       busyForm: busyRange ? { existing: (await busyDays(q, branch.id, busyRange[0], busyRange[0]))[0] ?? null, last: await lastBusyDay(q, branch.id, busyRange[0]) } : null,
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, stations, patternCount, patterns, workers: mine, shifts, checkShifts, week, planned, approvals, lent, away, cover, busy, busyForm, leaveCards, splits, owes, holidays } = data;
+  const { clock, monday, days, branch, stations, patternCount, patterns, workers: mine, shifts, checkShifts, week, planned, approvals, lent, away, cover, busy, busyForm, leaveCards, splits, owes, holidays, swaps, daysAsked, dataAsked, avail } = data;
   const today = clock.today;
   // each person with the name of their week ("long week" / "short week"), worked out for the week on the screen
   const own = mine.map((w) => ({ ...w, weekName: weekName(patterns.find((p) => p.id === w.pattern_id), w.pattern_week ?? 1, monday) }));
@@ -124,7 +132,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   // or ends; a stretch with fewer people than needed is a gap ("17–22 nobody yet"). A shift waiting for a replacement
   // counts as somebody on the way (it has its own "nobody yet" place), and so does "one person less (approved)".
   // A public holiday on which this restaurant is closed (Patterns page) needs nobody, unless it was marked as a busy day.
-  const waitingCount = leaveCards.length + approvals.length + holidays.length;   // everything in the box "Requests" that needs an answer
+  const waitingCount = leaveCards.length + approvals.length + holidays.length + swaps.length + daysAsked.length + dataAsked.length;   // everything in the box "Requests" that needs an answer
   const closedDay = (d: string) => Boolean(branch.closed_on_holidays) && HOLIDAYS.has(d) && !busy.some((x) => x.day === d);
   const stationGaps = (st: Station, d: string): string[] => {
     const rows = shifts.filter((x) => x.station_id === st.id && x.day === d && x.kind !== 'sick' && x.kind !== 'leave');
@@ -236,6 +244,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             {waitingCount === 0 && <span className="ml-3 text-[#4B5A53]">No requests waiting.</span>}
           </div>
           {holidays.map((c) => <HolidayRequestCard key={c.id} card={c} />)}
+          {swaps.map((r) => <SwapCard key={r.id} r={r} />)}
+          {daysAsked.map((r) => <DaysCard key={r.id} r={r} />)}
+          {dataAsked.map((r) => <DataCard key={r.id} r={r} />)}
           {leaveCards.map((c) => <LeaveRequestCard key={c.request.id} card={c} changeHref={(workerId) => `/schedule?branch=${letter}&week=${monday}&pick=${c.request.id}:${workerId}#requests`} />)}
           {approvals.length > 0 && <div className="mt-2 text-[#4B5A53]">Another restaurant asks to borrow one of your people. Nothing happens until you answer.</div>}
           {approvals.map((a) => (
@@ -413,7 +424,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
 
         {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} problems={violations.filter((v) => v.level === 'error' && v.worker_id === moving.worker_id && flags(v, moving.day))} letter={letter} monday={monday} published={!!week?.published_at} today={today} />}
 
-        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} closed={days.filter(closedDay)} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)} splits={splits}
+        <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} closed={days.filter(closedDay)} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)} splits={splits} unavailable={avail.days} wantsExtra={avail.extra}
           violations={violations} selected={moving?.id}
           moveHref={(x) => (x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= today ? `/schedule?branch=${letter}&week=${monday}&move=${x.id}` : null)}
           coverHref={(x) => `/schedule?branch=${letter}&week=${monday}&cover=${x.id}`}

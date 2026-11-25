@@ -13,6 +13,7 @@ import { workersForWeek } from '@/lib/archive';
 import { daysInRange, mondayReminder, removeBusyDays, saveBusyDays } from '@/lib/busy';
 import { addMakeup, approveLeave, refuseLeave } from '@/lib/leave';
 import { paperReminders } from '@/lib/papers';
+import { certificateFor, swapProblems, SWAP_COLUMNS, type SwapRow } from '@/lib/requests';
 import { SYSTEM_USER, approveOffer, runEscalation, sendNextOffer, sendOffer, type Actor } from '@/lib/cover';
 
 type Week = { userId: string; monday: string; branchId: string; week: Row | undefined; today: string };
@@ -57,7 +58,9 @@ export async function generateWeek(form: FormData) {
     await q(`insert into schedule_weeks (branch_id, week_start, generated_at) values ($1, $2, app_now())
              on conflict (branch_id, week_start) do update set generated_at = excluded.generated_at`, [branchId, monday]);
     // days of a holiday that was approved before this week existed become leave days at once
-    await q(`update shifts s set kind = 'leave', note = 'Annual leave (request)' from holiday_requests h
+    await q(`update shifts s set kind = case when h.paid then 'leave' else 'cancelled' end,
+                             note = case when h.paid then 'Annual leave (request)' else 'Unpaid day off (request)' end
+             from holiday_requests h
              where h.status = 'approved' and h.branch_id = $1 and s.worker_id = h.worker_id and s.kind = 'planned'
                and s.day between h.from_day and h.to_day and s.day between $2::date and $2::date + 6`, [branchId, monday]);
     const without = workers.filter((w) => !w.pattern_id || !w.station_id).length;
@@ -192,6 +195,35 @@ export async function setClockMode(real: boolean, form: FormData) {
 export async function answerHoliday(requestId: string, yes: boolean, form: FormData) {
   await onWeek(form, async (q) =>
     (await q<{ r: string }>('select answer_holiday($1, $2, $3) as r', [requestId, yes, String(form.get(`holiday_reason_${requestId}`) ?? '')]))[0].r);
+}
+
+// A swap both workers agreed to: the rules are checked again just before (the schedule may have changed since).
+export async function answerSwapRequest(requestId: string, yes: boolean, form: FormData) {
+  await onWeek(form, async (q) => {
+    if (yes) {
+      const [r] = await q<SwapRow>(`select ${SWAP_COLUMNS} from swap_requests where id = $1`, [requestId]);
+      const problem = r ? await swapProblems(q, r) : null;
+      if (problem) return `Not approved: the swap breaks a rule now. ${problem}`;
+    }
+    return (await q<{ r: string }>('select answer_swap($1, $2, $3) as r', [requestId, yes, String(form.get(`req_reason_${requestId}`) ?? '')]))[0].r;
+  });
+}
+
+// Days someone can't work: yes (shown on the schedule, and they are not offered shifts then) or no with a reason.
+export async function answerDays(requestId: string, yes: boolean, form: FormData) {
+  await onWeek(form, async (q) =>
+    (await q<{ r: string }>('select answer_unavailable($1, $2, $3) as r', [requestId, yes, String(form.get(`req_reason_${requestId}`) ?? '')]))[0].r);
+}
+
+// A work certificate (made here as a PDF) or a change of phone / bank account / address: confirmed, or no with a reason.
+export async function answerData(requestId: string, yes: boolean, form: FormData) {
+  const s = await requireRole('manager', 'gm');
+  await onWeek(form, async (q) => {
+    const [d] = await q<{ kind: string }>('select kind from data_requests where id = $1', [requestId]);
+    const cert = yes && d?.kind === 'certificate' ? await certificateFor(q, requestId, s.fullName) : null;
+    return (await q<{ r: string }>('select answer_data($1, $2, $3, $4, $5) as r',
+      [requestId, yes, String(form.get(`req_reason_${requestId}`) ?? ''), cert?.filename ?? null, cert?.file ?? null]))[0].r;
+  });
 }
 
 // ---------- changing single days by hand ----------

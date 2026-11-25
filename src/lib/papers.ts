@@ -19,6 +19,8 @@ export async function loadPapers(q: Query, workerId: string, today: string) {
             w.citizenship, w.leave_days::float as leave_days, b.break_rule
      from workers w join v_workers v on v.id = w.id join branches b on b.id = w.branch_id where w.id = $1`, [workerId]);
   if (!w) return null;
+  const certificates = await q<{ id: string; filename: string | null; uploaded_at: Date }>(
+    "select id, filename, uploaded_at from worker_files where worker_id = $1 and kind = 'work_certificate' order by uploaded_at desc", [workerId]);
   const contracts = await q<ContractFile>("select id, filename, uploaded_at, read_at from worker_files where worker_id = $1 and kind = 'contract' order by uploaded_at desc, id", [workerId]);
   const dates = await q<{ kind: string; file_id: string | null; expires: string | null; has_file: boolean }>(
     'select kind, file_id, expires::text as expires, has_file from v_paper_dates where worker_id = $1', [workerId]);
@@ -34,7 +36,7 @@ export async function loadPapers(q: Query, workerId: string, today: string) {
     const [p] = await q<Pattern>('select id, name, weeks, days, anchor::text as anchor from patterns where id = $1', [w.pattern_id]);
     if (p) average = patternReport(p, w.break_rule).average;
   }
-  return { worker: w, contracts, papers, average };
+  return { worker: w, contracts, papers, average, certificates };
 }
 
 // Run by the timer (real date) and by the demo clock buttons: Inbox messages 60 and 30 days before a paper runs out.

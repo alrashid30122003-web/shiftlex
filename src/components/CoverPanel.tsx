@@ -47,13 +47,14 @@ export function CoverPanel({ cover, candidates, offers, events, deadline, letter
               <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span className="w-6 font-mono text-xs text-[#4B5A53]">{i + 1}.</span>
                 <span className="w-44 font-semibold">{c.full_name} <span className="font-mono text-xs font-medium text-[#4B5A53]">{c.code}</span></span>
-                <span className="w-64 text-xs text-[#4B5A53]">{plain(c.tierLabel)} · {c.hours} h in these two weeks</span>
+                <span className="w-64 text-xs text-[#4B5A53]">{plain(c.tierLabel)} · {c.hours} h in these two weeks{c.wantsExtra ? <b className="text-[#0A5449]"> · wants extra shifts</b> : ''}</span>
                 {c.away ? <span className="text-xs text-[#6B7872]">sick or on leave — not offered</span>
+                  : c.cantWork ? <span className="text-xs text-[#6B7872]">said they can’t work this day — not offered</span>
                   : c.problems.length === 0 ? <span className="rounded-full bg-[#D7EEDF] px-2 py-px text-[11px] font-bold text-[#1D6B3E]">OK · {W.allRulesOk}</span>
                   : <span className="flex max-w-[560px] flex-col gap-0.5">{c.problems.map((v, j) => <RuleLine key={j} v={v} />)}</span>}
                 <span className="ml-auto">
                   {c.asked ? <span className="text-xs font-semibold text-[#4B5A53]">{asked[c.asked]}</span>
-                    : !c.away && c.problems.length === 0 && !active && (
+                    : !c.away && !c.cantWork && c.problems.length === 0 && !active && (
                       <button formAction={offerCover.bind(null, cover.id, c.id)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${c.tier === 3 ? 'border border-[#0B6B5E] text-[#0B6B5E]' : 'bg-[#0B6B5E] text-white'}`}>
                         {c.tier === 3 ? `Ask Manager ${c.branch} to lend` : `Offer to ${c.full_name}`}
                       </button>

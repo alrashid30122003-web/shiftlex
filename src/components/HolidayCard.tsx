@@ -10,8 +10,8 @@ export function HolidayRequestCard({ card: c }: { card: Card }) {
   return (
     <div className="mt-2 rounded-lg border border-[#C4D4F2] bg-white p-3">
       <div>
-        <b>{c.worker_name}</b> <span className="font-mono text-xs text-[#4B5A53]">{c.code}</span> asks for <b>holiday</b>: {dayMonth(c.from_day)} – {dayMonth(c.to_day)} ·{' '}
-        <b>{c.days} working day{c.days === 1 ? '' : 's'}</b> · has {c.left} day{c.left === 1 ? '' : 's'} left this year ({c.left - c.days} after this)
+        <b>{c.worker_name}</b> <span className="font-mono text-xs text-[#4B5A53]">{c.code}</span> asks for <b>{c.paid ? 'holiday' : 'unpaid days off'}</b>: {dayMonth(c.from_day)} – {dayMonth(c.to_day)} ·{' '}
+        <b>{c.days} working day{c.days === 1 ? '' : 's'}</b>{c.paid ? <> · has {c.left} day{c.left === 1 ? '' : 's'} left this year ({c.left - c.days} after this)</> : <> without pay · the holiday days stay {c.left}</>}
         {c.file_id && <> · <a href={`/papers/${c.file_id}`} target="_blank" rel="noopener" className="font-semibold text-[#0B6B5E] hover:underline">the written request (PDF)</a></>}
       </div>
       <ul className="mt-1.5 grid gap-0.5 text-[13px] text-[#4B5A53]">
