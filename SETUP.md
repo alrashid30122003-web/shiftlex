@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (193): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (201): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -420,6 +420,26 @@ managers of her own restaurant, not by other restaurants' managers who can see a
 → `answer_swap`; `request_unavailable` / `answer_unavailable` / `cant_work` / `wants_extra`; `request_data` /
 `answer_data` / `iban_ok`. The change log records data requests without their values. Tests: `src/lib/requests.test.ts`.
 VERIFY (law): the wording of a request for unpaid leave (Labour Code Art. 137) and of a work certificate.
+
+## Check: the worker's Inbox and "Sent messages" (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| As **Roberta** → **Sent messages** (menu) → demo button **Fill Eglė's Inbox with 5 example messages** (demo mode only) | It really does five things: Jonas sick on Thu 29 → Eglė is offered his shift; week 45 is sent to the workers; Eglė asks for 9–12 Nov and it is approved; her hygiene certificate runs out in 30 days (reminder); her Saturday is changed for a busy day (11:00–23:00). The table gets the matching text messages, status "test mode — not really sent" |
+| Log in as **Eglė** → **Inbox** tab (red **5**) | One list, newest first, unread in bold, one button each: the offer **Accept / Decline** with "Answer by 10:00"; the week **Acknowledged**; the holiday **See my week**; the certificate **Upload new one**; the Saturday **Acknowledged**. After a button: "✓ You accepted at 08:00" (the time is kept) |
+| **How we reach you** (link under the list) | Text messages on/off, e-mail on/off, language, and "At night (22:00–08:00) we wait until morning, unless it's urgent." With text messages off, her messages are in the Inbox only |
+| An empty Inbox | "No messages. When your shifts change, you'll see it here and get an SMS." (an e-mail, or nothing, when she switched SMS off) |
+| As **Roberta**, change a shift in a week already sent | The worker gets "Your shift on … was changed: …" with Roberta's reason, at once. The answer to a worker's own request is not repeated as a change |
+| As **Lina** → **Sent messages** | All restaurants (a Restaurant column); Roberta sees only B, Povilas only C, a worker nothing |
+
+How it is built: migration `20261125010000_worker_inbox` (the 26th): `notifications.kind / ref_id / acted / acted_at`,
+`notice_kind()`, a `notify()` with the kind and the record, `act_on_notice()`, `profiles.notify_sms / notify_email` and
+`set_my_reach()`, `notify_week_sent()` (called when a week is sent), the change message in the trigger
+`mark_shift_change`, `sent_log()` for the managers' page, `demo_user_of()` for the demo button
+(`src/lib/demo-inbox.ts`). A worker now gets every message also as a text message unless she switched them off
+(still test mode). Found while checking this (fixed, with a test): accepting an offer on the website forgot the unpaid
+breaks, counted 72 hours in a long week and refused (`offerProblems` in `src/lib/offer-answer.ts`). Tests:
+`src/lib/inbox.test.ts`.
 
 ## If something goes wrong
 

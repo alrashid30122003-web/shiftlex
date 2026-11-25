@@ -16,6 +16,7 @@ const { publishWeek } = await import('./publish');
 const { generateFromPatterns } = await import('./generate');
 const { sendHoliday } = await import('./holiday');
 const { fillDemoInbox } = await import('./demo-inbox');
+const { offerProblems } = await import('./offer-answer');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -71,6 +72,10 @@ describe('what kind a message is, and its one action', () => {
       await as(q, 'b-003@demo.shiftlex.lt');
       await refused(q, () => q("select act_on_notice($1, 'accepted')", [n.id]), 'Message not found');
       await as(q, 'egle@demo.shiftlex.lt');
+      // Eglė is in her long week (5 shifts of 10 paid hours): one more makes 60, which is allowed. Before 25 Nov the
+      // check forgot the unpaid breaks, counted 72 hours and refused her on the website.
+      const [o] = await q('select day::text as day, start_time, end_time, rate, zone from offers where id = $1', [offer.id]);
+      expect(await offerProblems(q, egle, o)).toEqual([]);
       await q('select answer_offer($1, true)', [offer.id]);
       const [first] = await q("select act_on_notice($1, 'accepted') as t", [n.id]);
       await q("update settings set demo_now = demo_now + interval '1 hour'");
@@ -104,7 +109,7 @@ describe('workers are told when their week is sent and when a manager changes a 
       await as(q, 'egle@demo.shiftlex.lt');
       const mine = (await box(q)).filter((x) => x.kind === 'schedule');
       expect(mine.map((x) => [x.title, x.body])).toEqual([
-        ['Your shift on Fri 30 Oct was changed: 12:00–22:00', 'delivery comes later. Changed by Roberta.'],
+        ['Your shift on Fri 30 Oct was changed: 12:00–22:00', 'Delivery comes later. Changed by Roberta.'],
         ['You are not planned on Sat 31 Oct any more', 'Changed by Roberta.'],   // a move without a reason
       ]);
       await as(q, 'b-003@demo.shiftlex.lt');

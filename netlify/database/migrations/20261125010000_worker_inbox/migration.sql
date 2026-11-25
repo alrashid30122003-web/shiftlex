@@ -146,6 +146,7 @@ begin
   end if;
   why := nullif(trim(substr(coalesce(new.note, ''), strpos(coalesce(new.note, ''), ':') + 1)), '');
   if strpos(coalesce(new.note, ''), ':') = 0 then why := null; end if;     -- only the manager's reason, after "Times changed: "
+  if why is not null then why := upper(left(why, 1)) || substr(why, 2); end if;   -- "Busy day, …"
   times := to_char(new.start_time, 'HH24:MI') || '–' || to_char(new.end_time, 'HH24:MI');
   if new.worker_id is not null then
     lang := worker_lang(new.worker_id);
