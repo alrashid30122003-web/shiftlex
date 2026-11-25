@@ -3,8 +3,8 @@
 // itself after 10 seconds. Undo is an ordinary form button, so it works like every other button on the page.
 import { useEffect, useState } from 'react';
 
-export function UndoBar({ text, undo, branch, seconds = 10 }: {
-  text: string; undo: (form: FormData) => void | Promise<void>; branch: string; seconds?: number;
+export function UndoBar({ text, undo, branch, seconds = 10, undoLabel = 'Undo', closeLabel = 'Close this message' }: {
+  text: string; undo: (form: FormData) => void | Promise<void>; branch: string; seconds?: number; undoLabel?: string; closeLabel?: string;
 }) {
   const [shown, setShown] = useState(true);
   useEffect(() => {
@@ -21,8 +21,8 @@ export function UndoBar({ text, undo, branch, seconds = 10 }: {
       <input type="hidden" name="branch" value={branch} />
       <span>{text}</span>
       <span aria-hidden="true">·</span>
-      <button className="font-semibold underline">Undo</button>
-      <button type="button" onClick={() => setShown(false)} aria-label="Close this message" title="Close" className="ml-auto rounded px-1.5 text-base font-semibold leading-none hover:bg-[#CDE8E1]">×</button>
+      <button className="font-semibold underline">{undoLabel}</button>
+      <button type="button" onClick={() => setShown(false)} aria-label={closeLabel} title={closeLabel} className="ml-auto rounded px-1.5 text-base font-semibold leading-none hover:bg-[#CDE8E1]">×</button>
     </form>
   );
 }

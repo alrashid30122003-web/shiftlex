@@ -55,6 +55,21 @@ const WEIGHT: Record<Status, number> = { missing: 0, expired: 0, soon: 1, valid:
 export const sortItems = (items: Item[]) =>
   [...items].sort((a, b) => WEIGHT[a.status] - WEIGHT[b.status] || (a.status === 'soon' ? (a.days ?? 0) - (b.days ?? 0) : 0) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 
+// The checklist of one worker (contract, health check, hygiene, first aid, safety briefing, residence permit) from
+// what the database holds. Shared by the staff list and the worker's own Documents page, so both say the same.
+export function checklist(w: { citizenship: string; contract_type: 'permanent' | 'fixed'; contract_until: string | null }, contractId: string | null,
+  dates: { kind: string; file_id: string | null; expires: string | null; has_file: boolean }[], checks: { kind: string; done_on: string | null; next_by: string }[], today: string): Item[] {
+  const needsPermit = w.citizenship !== 'EU' || dates.some((d) => d.kind === 'permit');
+  return sortItems([
+    itemFor('contract', 'manager', { date: w.contract_type === 'fixed' ? w.contract_until : null, file_id: contractId, has_file: contractId !== null, present: contractId !== null }, today),
+    ...CHECK_KINDS.map((k) => { const c = checks.find((x) => x.kind === k); return itemFor(k, 'manager', { date: c?.next_by ?? null, done: c?.done_on ?? null }, today); }),
+    ...PAPER_KINDS.filter((k) => k !== 'permit' || needsPermit).map((k) => {
+      const d = dates.find((x) => x.kind === k);
+      return itemFor(k as ItemKind, 'worker', { date: d?.expires ?? null, file_id: d?.file_id ?? null, has_file: d?.has_file ?? false }, today);
+    }),
+  ]);
+}
+
 export async function loadPapers(q: Query, workerId: string, today: string) {
   const [w] = await q<{ full_name: string; code: string; branch: string; station: string | null; pattern: string | null; pattern_id: string | null; job: string;
                        started: string | null; contract_type: 'permanent' | 'fixed'; contract_until: string | null; citizenship: string; leave_days: number; break_rule: never }>(
@@ -76,11 +91,7 @@ export async function loadPapers(q: Query, workerId: string, today: string) {
     const d = dates.find((x) => x.kind === kind);
     return { kind, file_id: d?.file_id ?? null, expires: d?.expires ?? null, has_file: d?.has_file ?? false, days: daysUntil(d?.expires ?? null, today) };
   });
-  const items = sortItems([
-    itemFor('contract', 'manager', { date: w.contract_type === 'fixed' ? w.contract_until : null, file_id: contracts[0]?.id ?? null, has_file: contracts.length > 0, present: contracts.length > 0 }, today),
-    ...CHECK_KINDS.map((k) => { const c = checks.find((x) => x.kind === k); return itemFor(k, 'manager', { date: c?.next_by ?? null, done: c?.done_on ?? null }, today); }),
-    ...papers.map((p) => itemFor(p.kind as ItemKind, 'worker', { date: p.expires, file_id: p.file_id, has_file: p.has_file }, today)),
-  ]);
+  const items = checklist(w, contracts[0]?.id ?? null, dates, checks, today);
   // "average 42 h": what the worker's own pattern gives per week (null when the pattern cannot be read or is not set)
   let average: number | null = null;
   if (w.pattern_id) {

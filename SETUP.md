@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (209): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (220): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -67,7 +67,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 
 Anything real that people have **not** agreed to publish goes in `local/*.sql`: the folder is **git-ignored**, so it stays on this computer only. `npm run db:reset` loads those files after the demo data. It is empty today.
 
-Branch A (**Molas Grill LT**) shows the real first names of its staff: the restaurant and the people agreed (12 Nov 2026), and the names are part of the demo data (migration `20261112120000_branch_a_names`). Branches B and C, all surnames, phone numbers, company names and codes are fictional.
+Branch A (**Molas Grill LT**) shows the real first names of its staff: the restaurant and the people agreed (12 Nov 2026), and the names are part of the demo data (migration `20261112120000_branch_a_names`). Branches B and C, all surnames, phone numbers, company names (UAB Demo Kitchen A / B / C) and codes are fictional, and every demo login is a `@demo.shiftlex.lt` address.
 
 ## On a new computer
 
@@ -106,7 +106,7 @@ afterwards, not even the manager: the database keeps only a bcrypt hash.
 
 | Click | You should see |
 |---|---|
-| A manager → **Staff** | A new column **Login**. People of the demonstration: "Demonstration login". A worker you added yourself: "No login" |
+| A manager → **Staff** → click a person → **Login** tab (since 25 Nov 2026; before, a column of the table) | People of the demonstration: "Demonstration login". A worker you added yourself: "No login" |
 | In the row of a worker you added: **Create login** → their e-mail address → **Create login** | A box "Login for …" with the e-mail, a one-time password such as `K7MQ-4XTP-9RWD` and the day until it works (7 days). It is shown only now |
 | **I have passed it on** | The row says "Has not logged in yet · one-time password works until …" |
 | Log out → log in with that e-mail and the one-time password (small letters also work) | "Welcome, …. Choose your own password". Every other page sends you back here |
@@ -459,6 +459,30 @@ first-aid photos (`worker_files.kind = 'first_aid'`), table `worker_checks` with
 and `views_of_my_files()`. The checklist is `src/lib/papers.ts`, My records `src/lib/records.ts`. Tests:
 `src/lib/papers.test.ts` (among them: a worker cannot open another worker's documents).
 VERIFY (law): the health-check interval for food workers and the safety-briefing interval (both taken as one year).
+
+## Check: the Staff & stations page, read in 5 seconds (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| As **Roberta** → **Staff** | Top: "18 active · 0 haven't logged in yet · 0 documents expiring this month · 90 missing". Each part is a link that filters the list (on a clean demo nobody has papers yet, so everyone shows ✘ 5 missing) |
+| The list | Full width, grouped by station (Grill B-GR, Potato fryer B-FR …), one line per person: code · name · "Long week (even weeks)" / "Long week (odd weeks)" · login (● Active / ○ Not logged in yet / ◇ Demo) · documents (✔ / ⚠ / ✘) · "permit until …" only for non-EU workers. No e-mail, no buttons in the line |
+| The note above the list | "This is week 44 (an even week). In each pair the person on the long week now comes first." |
+| Type `B-01` or `marta` in the search box | The list shrinks while you type; "Showing: … · Show all" |
+| Chips **Not logged in · Documents needed · Non-EU** | Only those people (the small number is how many). Non-EU in branch B: 3 people, each with a permit badge |
+| Click a person | A panel on the right with **Details** (phone you can tap to call, citizenship, "Phone and citizenship" to change them, station and work pattern), **Login** and **Papers**; **Archive…** at the bottom |
+| Login tab → an e-mail address → **Invite (create login)** | The one-time password box as before; the line now says "○ Not logged in yet" and the top "1 haven't logged in yet". Then the tab offers **New one-time password** (once they log in: **Reset password**), **Change e-mail**, **Switch off** |
+| Papers tab | Contract, health check, hygiene, first aid, safety briefing (and residence permit), each ✔ / ⚠ / ✘; **Open the papers page →** for files and the contract facts |
+| **Archive…** → **Cancel** | The same confirmation dialog as before; Cancel goes back to the panel |
+| **+ Add worker** (top right) | The same panel with the form. After **Add worker** the panel opens on the new person's Login tab: "Added … Next: give a login." |
+| **LT** / **EN** next to it | The whole page in Lithuanian or English, remembered with the login (the menu at the top stays English) |
+| The window 1024 px wide | Each person still on one line; on a phone the lines wrap |
+
+How it is built: `src/app/staff/page.tsx` (list, panel and dialogs from the address: `?f=`, `?q=`, `?worker=…&tab=`,
+`?add=1`, `?archive=`), `src/lib/staff.ts` (summary, filters, grouping; everyone's checklist in four queries, the same
+checklist as the papers page via `checklist()` in `src/lib/papers.ts`), `src/lib/staff-texts.ts` (EN + LT),
+`StaffSearch.tsx`, `LoginBox.tsx` (the Login tab). Migration `20261125030000_demo_company_names` (the 28th) renames the
+demo companies to **UAB Demo Kitchen A / B / C**. Tests: `src/lib/staff.test.ts` (among them: the demo data writes only
+`@demo.shiftlex.lt` addresses). The Lithuanian should be read once by a native speaker.
 
 ## If something goes wrong
 
