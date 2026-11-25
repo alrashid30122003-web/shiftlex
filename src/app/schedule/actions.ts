@@ -317,3 +317,17 @@ export async function makeUp(requestId: string, form: FormData) {
   await onWeek(form, async (q) => (await addMakeup(q, requestId, String(form.get('day')), String(form.get('start')))).msg);
 }
 
+
+// The two small switches at the top of the page, both remembered with the login: Compact / Detailed grid, and LT / EN.
+// `back` = the address to come back to (only this page, with its branch and week).
+const backTo = (back: string) => (/^\/schedule\?[A-Za-z0-9=&_.-]*$/.test(back) ? back : '/schedule');
+export async function setScheduleView(compact: boolean, back: string) {
+  const s = await requireRole('manager', 'gm');
+  await asUser(s.userId, (q) => q('select set_my_schedule_view($1)', [compact]));
+  redirect(backTo(back));
+}
+export async function setScheduleLang(lang: string, back: string) {
+  const s = await requireRole('manager', 'gm');
+  if (lang === 'en' || lang === 'lt') await asUser(s.userId, (q) => q('select set_my_lang($1)', [lang]));
+  redirect(backTo(back));
+}

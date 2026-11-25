@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic';
 import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
+import { SectionTabs } from '@/components/SectionTabs';
+import { scheduleTexts } from '@/lib/schedule-texts';
 import { Help } from '@/components/Help';
 import { RuleCards, RuleLine } from '@/components/RuleCard';
 import { plain } from '@/lib/words';
@@ -69,6 +71,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     <>
       <Header session={s} current="/patterns" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
+        <SectionTabs current="patterns" tabs={[{ key: 'staff', href: `/staff?branch=${letter}`, label: scheduleTexts(s.lang).tabStaff }, { key: 'patterns', href: `/patterns?branch=${letter}`, label: scheduleTexts(s.lang).tabPatterns }]} />
         <div className="text-[13px] font-medium text-[#4B5A53]">{branch.name} · every restaurant draws its own schedule</div>
         <div className="mb-5 flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Work patterns</h1><Help topic="patterns" /></div>
         {s.role === 'gm' && s.branches.length > 1 && (

@@ -18,6 +18,8 @@ import { branchChecklists, CHIPS, groupRows, isFilter, loginKind, matches, missi
 import { addStation, addWorker, archiveWorker, changePlace, markSodraSent, saveDetails, setHeadcount, setStaffLang, undoArchive } from './actions';
 import { AddManagerForm, LoginPanel, type LoginInfo } from './LoginBox';
 import { StaffSearch } from './StaffSearch';
+import { SectionTabs } from '@/components/SectionTabs';
+import { scheduleTexts } from '@/lib/schedule-texts';
 
 const input = 'w-full rounded-lg border border-[#C9D3CE] bg-white px-3 py-2 text-sm';
 const label = 'mb-1 block text-xs font-semibold';
@@ -168,6 +170,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     <>
       <Header session={s} current="/staff" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-8">
+        <SectionTabs current="staff" tabs={[{ key: 'staff', href: `/staff?branch=${letter}`, label: scheduleTexts(s.lang).tabStaff }, { key: 'patterns', href: `/patterns?branch=${letter}`, label: scheduleTexts(s.lang).tabPatterns }]} />
         <div className="text-[13px] font-medium text-[#4B5A53]">{t.codesLine(branch.name)}</div>
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <h1 className="flex items-center text-[28px] font-bold leading-tight tracking-tight">{t.title}<Help topic="staff" /></h1>

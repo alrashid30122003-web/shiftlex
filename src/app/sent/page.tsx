@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic';
 import { requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
+import { SectionTabs } from '@/components/SectionTabs';
+import { scheduleTexts } from '@/lib/schedule-texts';
 import { plain } from '@/lib/words';
 import { fillEglesInbox } from './actions';
 
@@ -36,6 +38,7 @@ export default async function SentMessages({ searchParams }: { searchParams: Pro
     <>
       <Header session={s} current="/sent" />
       <main className="mx-auto w-full max-w-[1100px] px-4 py-7 sm:px-8">
+        <SectionTabs current="sent" tabs={[{ key: 'inbox', href: '/inbox', label: scheduleTexts(s.lang).tabInbox }, { key: 'sent', href: '/sent', label: scheduleTexts(s.lang).tabSent }]} />
         <h1 className="text-[28px] font-bold leading-tight tracking-tight">Sent messages</h1>
         <p className="mb-4 text-sm text-[#4B5A53]">
           Every e-mail and text message (SMS) to {s.role === 'gm' ? 'the people of all your restaurants' : 'the people of your restaurant'}, newest first.

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { requireRole, type Session } from '@/lib/session';
 import { asUser, type Row } from '@/lib/db';
 import { Header } from '@/components/Header';
+import { SectionTabs } from '@/components/SectionTabs';
+import { scheduleTexts } from '@/lib/schedule-texts';
 import { Help } from '@/components/Help';
 import { LangSwitch } from '@/components/LangSwitch';
 import { WorkerTabs } from '@/components/WorkerTabs';
@@ -114,6 +116,7 @@ async function ManagerInbox({ s }: { s: Session }) {
     <>
       <Header session={s} current="/inbox" />
       <main className="mx-auto w-full max-w-[720px] px-4 py-6">
+        <SectionTabs current="inbox" tabs={[{ key: 'inbox', href: '/inbox', label: scheduleTexts(s.lang).tabInbox }, { key: 'sent', href: '/sent', label: scheduleTexts(s.lang).tabSent }]} />
         <div className="mb-4 flex items-end justify-between">
           <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Inbox</h1><Help topic="inbox" /></div>
           {inbox.some((n) => !n.read_at) && <form action={markAllRead}><button className="text-sm font-semibold text-[#0B6B5E]">Mark all read</button></form>}

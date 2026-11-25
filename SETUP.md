@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (220): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (228): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -483,6 +483,30 @@ checklist as the papers page via `checklist()` in `src/lib/papers.ts`), `src/lib
 `StaffSearch.tsx`, `LoginBox.tsx` (the Login tab). Migration `20261125030000_demo_company_names` (the 28th) renames the
 demo companies to **UAB Demo Kitchen A / B / C**. Tests: `src/lib/staff.test.ts` (among them: the demo data writes only
 `@demo.shiftlex.lt` addresses). The Lithuanian should be read once by a native speaker.
+
+## Check: the Schedule page shows the grid sooner (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| As **Roberta** → **Schedule** | Under the title one row of chips: "Sent to workers …", "Every shift has someone", **✓ All rules OK** (or **⚠ n warnings**), **Requests: 0 waiting · 0 in progress**. No Warnings box and no Requests box above the grid |
+| A week with a warning (e.g. branch A week 45 in your own data) → click **⚠ 1 warning** | The warning cards open under the chips; **Close** or the chip again hides them. A red name chip in the grid opens the same list at its card |
+| **Requests: …** chip | A panel with **In progress** and **Already answered**. When something waits for your answer, the full Requests box shows by itself |
+| **Demo · Wed 28 08:00 ▾** (top right) | A small menu with +30 min · +1 h · +6 h · +1 day and **Switch to real time** |
+| Scroll down the grid | The row of days and the row **People planned** ("9/9", orange when fewer than needed, "closed" on a closed holiday) stay at the top |
+| **Compact** / **Detailed** | Compact: one line per cell, a whole restaurant fits on a 1366×768 laptop screen. Remembered with your login (also after logging out) |
+| **Today** · the week list | Today jumps to this week; the list reads "W44 · 26 Oct–1 Nov · now · sent" |
+| Your own data, branch A week 44, as **Jovita** | Aurimas on Sat 31: "lent to Branch B · waiting for answer"; Requests: "0 waiting · 1 in progress", listed under **In progress** |
+| The menu at the top | Schedule · Staff · Month end · Inbox · Rules (the general manager also All branches). **Staff** has the tabs Staff & stations / Work patterns, **Inbox** the tabs Inbox / Sent messages. **Password** is in the menu under your name |
+| **⎙ Print week** | An A4 sheet lying on its side: company, branch, week, one line per person by station, hours. One page for 18 people |
+| **LT** / **EN** | The Schedule page, its grid, the menu and the printed week in Lithuanian. Still English: the warning cards, the request cards, the replacement and move panels |
+
+How it is built: `src/app/schedule/page.tsx` (`?show=warnings|gaps|requests`), `src/components/ScheduleGrid.tsx`
+(`compact`, sticky days with a CSS subgrid, `coverage`, `lending`), `src/lib/schedule-view.ts` (coverage, in progress,
+short week names, the menu), `src/lib/schedule-texts.ts` (EN + LT), `src/app/schedule/print/page.tsx`,
+`src/components/SectionTabs.tsx`, `src/components/Header.tsx`. Migration `20261125040000_schedule_view` (the 29th):
+`profiles.schedule_compact` and `set_my_schedule_view()`. Tests: `src/lib/schedule-view.test.ts`.
+The day row stays on screen only when the whole week fits the window (from about 1000 px wide); narrower, the grid
+scrolls sideways instead.
 
 ## If something goes wrong
 
