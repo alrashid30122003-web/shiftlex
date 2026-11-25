@@ -34,7 +34,7 @@ export const flags = (v: Violation, day: string) =>
   ['R2', 'R3', 'R5', 'R7'].includes(v.rule) ? day >= v.days[0] && day <= v.days[1] : v.days.includes(day);
 
 export function ScheduleGrid({ stations, workers, shifts, branch, days, today, closed = [], busy = [], busyHref, splits = [], violations = [], moveHref, coverHref, addHref, selected, unavailable = [], wantsExtra = [],
-  t = scheduleTexts('en'), dayName = (d) => d, holidayOf = holidayName, compact = false, coverage, lending = [], ruleHref = (key) => `#rule-${key}` }: {
+  t = scheduleTexts('en'), dayName = (d) => d, holidayOf = holidayName, compact = false, coverage, lending = [], ruleHref = (key) => `#rule-${key}`, lang = 'en' }: {
   stations: Station[]; workers: Worker[]; shifts: Shift[]; branch: string; days: string[]; today?: string;
   closed?: string[];     // public holidays on which this restaurant is closed
   busy?: { day: string; note: string }[]; busyHref?: (day: string) => string | null;
@@ -44,7 +44,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
   // days people can't work (approved, or asked and not answered yet), and who would like extra shifts (worker requests)
   unavailable?: { worker_id: string; day: string; status: 'approved' | 'waiting'; reason: string | null }[]; wantsExtra?: string[];
   t?: ScheduleTexts; dayName?: (day: string) => string; holidayOf?: (day: string) => string | null; compact?: boolean;
-  coverage?: Coverage[]; lending?: Lending[]; ruleHref?: (key: string) => string;
+  coverage?: Coverage[]; lending?: Lending[]; ruleHref?: (key: string) => string; lang?: string;
 }) {
   const cantWork = (wid: string, day: string) => unavailable.find((u) => u.worker_id === wid && u.day === day);
   const lentOn = (wid: string, day: string) => lending.find((l) => l.worker_id === wid && l.day === day);
@@ -175,7 +175,7 @@ export function ScheduleGrid({ stations, workers, shifts, branch, days, today, c
                       <span className={`${compact ? 'ml-auto' : 'ml-2'} whitespace-nowrap rounded-full bg-[#EEF1EF] px-2 py-px text-[11px] font-semibold text-[#4B5A53]`} title={w.pattern ? t.patternTip(w.pattern) : undefined}>{compact ? `${n(hours(w.id))} h` : chip}</span>
                       {problems(w.id).length > 0 && !compact && (
                         <div className="mt-1 flex flex-wrap gap-1">
-                          {problems(w.id).map((v) => explain(v)).filter((e, i, all) => all.findIndex((x) => x.chip === e.chip) === i).map((e) => (
+                          {problems(w.id).map((v) => explain(v, undefined, lang)).filter((e, i, all) => all.findIndex((x) => x.chip === e.chip) === i).map((e) => (
                             <a key={e.key} href={ruleHref(e.key)} title={t.ruleChipTip(e.here)} className="whitespace-nowrap rounded-full bg-[#FDECE8] px-2 py-px text-[11px] font-bold text-[#8F2414] hover:underline">{e.chip}</a>
                           ))}
                         </div>

@@ -24,7 +24,7 @@ export default async function ActPrintPage({ params }: { params: Promise<{ id: s
 
   // lying on its side, like the PDF: ten columns do not fit an upright A4 page
   return (
-    <PrintSheet landscape back={{ href: `/month?branch=${letter}&month=${act.month}#acts`, label: 'Back to Month end' }}>
+    <PrintSheet landscape back={{ href: `/month?branch=${letter}&month=${act.month}#acts`, label: s.lang === 'lt' ? 'Atgal į mėnesio pabaigą' : 'Back to Month end' }} {...(s.lang === 'lt' ? { hint: 'Spausdinimo lange pasirinkite „Išsaugoti kaip PDF“. Popierius A4, gulsčias.', button: 'Spausdinti / išsaugoti PDF' } : {})}>
       <h1>SUTEIKTŲ DARBO VALANDŲ PERDAVIMO AKTAS</h1>
       <p className="sub">Nr. {act.number} · {monthLt(act.month)}</p>
       <p>Darbuotojus suteikė: {act.from.company} ({act.from.name})</p>

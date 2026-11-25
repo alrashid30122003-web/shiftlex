@@ -25,7 +25,7 @@ export default async function TimesheetPrintPage({ searchParams }: { searchParam
   const closedAt = m.closed ? new Date(m.closed.closed_at).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Vilnius' }) : null;
 
   return (
-    <PrintSheet landscape back={{ href: `/month?branch=${letter}&month=${m.month}`, label: 'Back to Month end' }}>
+    <PrintSheet landscape back={{ href: `/month?branch=${letter}&month=${m.month}`, label: s.lang === 'lt' ? 'Atgal į mėnesio pabaigą' : 'Back to Month end' }} {...(s.lang === 'lt' ? { hint: 'Spausdinimo lange pasirinkite „Išsaugoti kaip PDF“. Popierius A4, gulsčias.', button: 'Spausdinti / išsaugoti PDF' } : {})}>
       <h1>DARBO LAIKO APSKAITOS ŽINIARAŠTIS</h1>
       <p className="sub">{m.branch.company} · {m.branch.name} · {monthLt(m.month)}</p>
       <p>Valandos pagal rūšis. Sumos eurais nenurodomos – jas apskaičiuoja buhalterija.</p>

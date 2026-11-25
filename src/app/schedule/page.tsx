@@ -334,7 +334,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               <span className={`ml-3 text-sm font-semibold ${errors.length ? 'text-[#8F2414]' : 'text-[#7A4B00]'}`}>{errors.length ? t.lawProblems(errors.length) : t.infoOnly}</span>
               <a href={here} className="ml-auto text-xs font-semibold text-[#4B5A53] hover:underline">{t.close}</a>
             </div>
-            <RuleCards anchors violations={violations} week={isoWeek(monday)} name={(id) => { const w = who(id); return w ? `${w.full_name} ${w.code}` : undefined; }} />
+            <RuleCards anchors lang={s.lang} violations={violations} week={isoWeek(monday)} name={(id) => { const w = who(id); return w ? `${w.full_name} ${w.code}` : undefined; }} />
           </section>
         )}
         {show === 'gaps' && gaps.length > 0 && (
@@ -499,7 +499,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {moving && <MovePanel shift={moving} workers={workers} checkShifts={checkShifts} problems={violations.filter((v) => v.level === 'error' && v.worker_id === moving.worker_id && flags(v, moving.day))} letter={letter} monday={monday} published={!!week?.published_at} today={today} />}
 
         <ScheduleGrid stations={stations} workers={workers} shifts={shifts} branch={letter} days={days} today={today} closed={days.filter(closedDay)} busy={busy} busyHref={(d) => (d >= today ? busyLink(d) : null)} splits={splits} unavailable={avail.days} wantsExtra={avail.extra}
-          violations={violations} selected={moving?.id} t={t} dayName={dayName} holidayOf={(d) => (holidayName(d) ? w8.holiday(holidayName(d)!) : null)} compact={compact} coverage={coverage} lending={lending}
+          violations={violations} selected={moving?.id} t={t} lang={s.lang} dayName={dayName} holidayOf={(d) => (holidayName(d) ? w8.holiday(holidayName(d)!) : null)} compact={compact} coverage={coverage} lending={lending}
           ruleHref={(key) => `${here}&show=warnings#rule-${key}`}
           moveHref={(x) => (x.worker_id && (x.kind === 'planned' || x.kind === 'leave') && x.day >= today ? `${here}&move=${x.id}` : null)}
           coverHref={(x) => `${here}&cover=${x.id}`}

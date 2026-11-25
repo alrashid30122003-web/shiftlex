@@ -6,12 +6,12 @@ import type { Violation } from '@/lib/rules/rules';
 import { RuleRef } from './LawLink';
 
 // Problems of the same kind share one card (nine people over the weekly limit = one card with nine lines).
-export function RuleCards({ violations, name, week, anchors = false, className = 'grid gap-3 lg:grid-cols-2' }: {
-  violations: Violation[]; name?: (workerId: string) => string | undefined; week?: number; anchors?: boolean; className?: string;
+export function RuleCards({ violations, name, week, anchors = false, className = 'grid gap-3 lg:grid-cols-2', lang = 'en' }: {
+  violations: Violation[]; name?: (workerId: string) => string | undefined; week?: number; anchors?: boolean; className?: string; lang?: string;
 }) {
   const groups = new Map<string, Explained[]>();
   for (const v of [...violations].sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error'))) {
-    const e = explain(v, week);
+    const e = explain(v, week, lang);
     groups.set(e.key, [...(groups.get(e.key) ?? []), e]);
   }
   return (
@@ -25,13 +25,13 @@ export function RuleCards({ violations, name, week, anchors = false, className =
             {items.some(who) ? (
               <>
                 <p className="mt-1">{e.law}</p>
-                <ul className="mt-1 space-y-0.5">{items.map((x, i) => <li key={i}><b>{who(x) ?? 'One person'}:</b> {x.here}</li>)}</ul>
+                <ul className="mt-1 space-y-0.5">{items.map((x, i) => <li key={i}><b>{who(x) ?? (lang === 'lt' ? 'Vienas žmogus' : 'One person')}:</b> {x.here}</li>)}</ul>
               </>
             ) : (
               <p className="mt-1">{e.law} {items.map((x) => x.here).filter((t, i, all) => all.indexOf(t) === i).join(' ')}</p>
             )}
-            <p className="mt-2"><span className="font-semibold">What to do: </span>{e.fix ?? e.action}</p>
-            <p className="mt-2 text-[11px] text-[#6B7872]"><RuleRef rule={e.rule} /></p>
+            <p className="mt-2"><span className="font-semibold">{lang === 'lt' ? 'Ką daryti: ' : 'What to do: '}</span>{e.fix ?? e.action}</p>
+            <p className="mt-2 text-[11px] text-[#6B7872]"><RuleRef rule={e.rule} lang={lang} /></p>
           </article>
         );
       })}
@@ -40,11 +40,11 @@ export function RuleCards({ violations, name, week, anchors = false, className =
 }
 
 // One problem on one line, for lists of people (who can take a shift) and for the pattern cards.
-export function RuleLine({ v, week }: { v: Violation; week?: number }) {
-  const e = explain(v, week);
+export function RuleLine({ v, week, lang = 'en' }: { v: Violation; week?: number; lang?: string }) {
+  const e = explain(v, week, lang);
   return (
     <span className={`text-xs ${e.level === 'error' ? 'text-[#8F2414]' : 'text-[#7A4B00]'}`}>
-      <b>{e.title}.</b> {e.here} <span className="whitespace-nowrap text-[11px] font-normal text-[#6B7872]"><RuleRef rule={e.rule} /></span>
+      <b>{e.title}.</b> {e.here} <span className="whitespace-nowrap text-[11px] font-normal text-[#6B7872]"><RuleRef rule={e.rule} lang={lang} /></span>
     </span>
   );
 }

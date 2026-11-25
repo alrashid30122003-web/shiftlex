@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (250): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (255): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -568,6 +568,23 @@ Texts: `src/lib/sent-texts.ts`. Tests: `src/lib/demo-reset.test.ts`.
 
 Built in `src/lib/request-card-texts.ts` (used by `RequestCards.tsx`, `HolidayCard.tsx`, `LeaveCard.tsx`). The rule sentence
 inside a swap that no longer fits still comes from the rules engine in English. Tests: `src/lib/request-cards.test.ts`.
+
+## Check: home page, Lithuanian warning cards, papers page and print bars in LT (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| Logged out → `http://localhost:3000/` | In Lithuanian: a small **Prisijungti** at the top, the headline, "Jokių baudų už neteisėtus grafikus. …", **Išbandyti demonstraciją** (green) and **Taisyklės** (white), two screenshots (schedule with a red rule card, Eglė's phone with her offer), four steps 01–04, three facts "11 · 1 · 0", the roles, the footer |
+| **EN** | The same in English; the screenshots in English |
+| **Išbandyti demonstraciją / Try the demo** | Logged in as Roberta (Manager B) without a password, on the Schedule in demo mode (the demo clock is switched on if the site was on the real clock) |
+| The window 375 px wide | Nothing sticks out sideways; the two screenshots sit under each other |
+| As a manager with LT → Schedule → **⚠ … įspėjimai** | The warning cards in Lithuanian, e.g. "Pamaina per ilga … Tr 28 pamaina trunka 13 darbo val. Riba – 12. Ką daryti: …" |
+| Staff → a person → Papers → **Open the papers page** (LT) | "Dokumentai: …", "Sveikatos patikrinimas (forma E048)", every label in Lithuanian |
+| Month end → the act or timesheet → **Print / save as PDF** (LT) | The bar above the sheet in Lithuanian ("Spausdinti / išsaugoti PDF"); the sheet itself was Lithuanian already |
+
+Built in `src/app/page.tsx`, `src/app/actions.ts` (Try the demo), `src/lib/home-texts.ts` (`CONTACT_EMAIL` is empty: no
+contact line until an address is given), `public/home-schedule[-lt].png`, `public/home-offer[-lt].png` (taken from a
+clean demo with headless Edge), `src/lib/rules/messages.ts` (`hereLt`, `R12_CARDS_LT`), `src/lib/papers-manager-texts.ts`.
+Tests: `src/lib/home-and-cards.test.ts`. VERIFY: "Data stored in the EU" for the online database (region) before deploys resume.
 
 ## If something goes wrong
 

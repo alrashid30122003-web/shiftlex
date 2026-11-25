@@ -3,6 +3,8 @@
 // The rules engine (rules.ts) decides what is wrong and gives the numbers; nothing here changes what is allowed.
 // The rule id and the article are kept for one small grey line under the text (and for the thesis).
 import { dayLabel } from '../dates';
+import { texts as workerTexts } from '../worker-texts';
+import { ltCount } from '../staff-texts';
 import { RULES, type RuleId, type Violation } from './rules';
 
 export type RuleText = {
@@ -153,14 +155,43 @@ function here(v: Violation, week?: number): string {
   }
 }
 
+// The same "this case" sentence in Lithuanian (numbers with a decimal comma, days as "Tr 28").
+function hereLt(v: Violation, week?: number): string {
+  const m = v.message, day = (iso?: string) => (iso ? workerTexts('lt').dayShort(iso) : ''), d0 = day(v.days[0]), d1 = day(v.days[1]);
+  const num = (x: string) => x.replace('.', ',');
+  let n: string | undefined;
+  switch (textKey(v)) {
+    case 'R1': return (n = first(/^([\d.]+) h shift/, m)) ? `${d0} pamaina trunka ${num(n)} darbo val. Riba – 12.` : asIs(v);
+    case 'R2': return (n = first(/^([\d.]+) h planned/, m)) ? `Nuo ${d0} iki ${d1} suplanuota ${num(n)} val. Riba – 52.` : asIs(v);
+    case 'R3': return (n = first(/^([\d.]+) h in 7 days/, m)) ? `Nuo ${d0} iki ${d1} – ${num(n)} val. su papildomomis pamainomis. Riba – 60.` : asIs(v);
+    case 'R4': return (n = first(/average ([\d.]+) h/, m)) ? `Vidutiniškai ${num(n)} val. per savaitę. Riba – 48.` : asIs(v);
+    case 'R5': return (n = first(/^(\d+) working days/, m)) ? `Nuo ${d0} iki ${d1} – ${n} ${ltCount(Number(n), 'darbo diena', 'darbo dienos', 'darbo dienų')}. Riba – 6.` : asIs(v);
+    case 'R6': return (n = first(/only ([\d.]+) h rest/, m)) ? `Tarp pamainų ${d0} ir ${d1} tik ${num(n)} val. poilsio. Reikia bent 11.` : asIs(v);
+    case 'R7': return (n = first(/rest only ([\d.]+) h/, m)) ? `Ilgiausias poilsis nuo ${d0} iki ${d1} – ${num(n)} val. Reikia bent 35.` : asIs(v);
+    case 'R8': return `Tuo metu jau dirba (${d1}).`;
+    case 'R9': return asIs(v);
+    case 'R10': return (n = first(/paid ([\d.]+)×/, m)) ? `${d0} pamaina pažymėta ${num(n)}× atlygiu${m.startsWith('public holiday') ? ', o tai valstybinė šventė' : ', o tai papildoma pamaina poilsio dieną'}.` : asIs(v);
+    case 'R11': return (n = first(/^([\d.]+) night hour/, m)) ? `${num(n)} val. ${d0} pamainos – naktį.` : asIs(v);
+    case 'R12-late': {
+      const what = week ? `${week} savaitė` : 'Ši savaitė';
+      if ((n = first(/announced (\d+) days? ahead/, m)) === undefined) return asIs(v);
+      return n === '0' ? `${what} išsiųsta jos pradžios dieną arba vėliau – darbuotojai įspėti 0 dienų.` : `${what} išsiųsta tik likus ${n} d. iki pradžios.`;
+    }
+    case 'R12-reason': return 'Priežastis neįrašyta.';
+    case 'R12-notice': return (n = first(/only (\d+) working day/, m)) ? (n === '0' ? `Iki ${d0} liko mažiau nei viena darbo diena.` : `Iki ${d0} liko tik ${n} darbo d.`) : asIs(v);
+  }
+}
+
 // One problem, ready to show.
 export type Explained = RuleText & { key: TextKey; rule: RuleId; level: Violation['level']; worker_id: string | null; here: string; ref: string };
 
 export const ruleRef = (rule: RuleId) => `Rule ${rule} · Labour Code ${RULES[rule].article}`;
 
-export function explain(v: Violation, week?: number): Explained {
+// lang 'lt': the card in Lithuanian (title, law, what to do, and this case)
+export function explain(v: Violation, week?: number, lang: string = 'en'): Explained {
   const key = textKey(v);
-  return { ...RULE_TEXT[key], key, rule: v.rule, level: v.level, worker_id: v.worker_id, here: here(v, week), ref: ruleRef(v.rule) };
+  const text = lang === 'lt' ? (key in RULE_TEXT_LT ? RULE_TEXT_LT[key as keyof typeof RULE_TEXT_LT] : R12_CARDS_LT[key as keyof typeof R12_CARDS_LT]) : RULE_TEXT[key];
+  return { ...text, key, rule: v.rule, level: v.level, worker_id: v.worker_id, here: lang === 'lt' ? hereLt(v, week) : here(v, week), ref: ruleRef(v.rule) };
 }
 
 // One sentence for the message after a button was refused: "Too many hours in 7 days. 60 hours planned … The limit is 52."
@@ -185,8 +216,18 @@ export const RULE_TEXT_LT: Record<Exclude<RuleId, 'R12'>, RuleText> = {
   R7: { title: 'Per 7 dienas nėra ilgo poilsio', chip: 'Nėra ilgo poilsio', law: 'Per bet kurias 7 dienas darbuotojas turi turėti vieną nepertraukiamą ne trumpesnį kaip 35 valandų poilsį – maždaug pusantros laisvos dienos.', action: 'Atlaisvinkite dvi gretimas dienas arba vieną laisvą dieną ir vėlesnę pradžią po jos.' },
   R8: { title: 'Dvi pamainos tuo pačiu metu', chip: 'Dvi pamainos kartu', law: 'Darbuotojas negali dirbti dviejų pamainų tuo pačiu metu.', action: 'Vieną iš dviejų pamainų perduokite kitam.' },
   R9: { title: 'Per daug viršvalandžių', chip: 'Viršvalandžiai', law: 'Viršvalandžiai: ne daugiau kaip 8 valandos per bet kurias 7 dienas, 12 – su rašytiniu darbuotojo sutikimu, ir 180 valandų per metus.', action: 'Dar netikrinama: ShiftLex viršvalandžių neskaičiuoja. Kol kas skaičiuokite patys.' },
-  R10: { title: 'Ši pamaina turi būti apmokama dvigubai', chip: 'Turi būti 2×', law: 'Darbas švenčių dieną arba pamaina, pridėta poilsio dieną jau išsiuntus grafiką, apmokama ne mažiau kaip dvigubai. Darbuotojas turi sutikti.', action: 'Nieko – svetainė pati pažymi dvigubą apmokėjimą, o darbuotojo „Sutinku“ išsaugomas kaip jo sutikimas.' },
+  R10: { title: 'Ši pamaina turi būti apmokama dvigubai', chip: 'Turi būti 2×', law: 'Darbas švenčių dieną arba pamaina, pridėta poilsio dieną jau išsiuntus grafiką, apmokama ne mažiau kaip dvigubai. Darbuotojas turi sutikti.', action: 'Nieko – svetainė pati pažymi dvigubą apmokėjimą, o darbuotojo „Sutinku“ išsaugomas kaip jo sutikimas.',
+    fix: 'Ši pamaina nepažymėta dvigubu atlygiu. Pašalinkite ją ir pridėkite iš naujo – svetainė pati pažymės 2×.' },
   R11: { title: 'Dalis pamainos – naktinis darbas', chip: 'Naktinis darbas', law: 'Valandos nuo 22:00 iki 06:00 yra naktinis darbas. Jos apmokamos ne mažiau kaip pusantro karto.', action: 'Grafiko keisti nereikia. Naktinės valandos mėnesio pabaigoje išvardijamos atskirai, kad būtų apmokėtos.' },
+};
+// the three R12 warning cards in Lithuanian
+export const R12_CARDS_LT: Record<'R12-late' | 'R12-reason' | 'R12-notice', RuleText> = {
+  'R12-late': { title: 'Grafikas darbuotojams išsiųstas per vėlai', chip: 'Išsiųsta per vėlai', law: 'Darbuotojai turi matyti savo grafiką ne vėliau kaip prieš 7 dienas iki jo pradžios.',
+    action: 'Atšaukti nieko nereikia – grafikas jau išsiųstas. Kitą kartą išsiųskite iki ankstesnio pirmadienio. Pavėluotas paskelbimas užrašomas žurnale.' },
+  'R12-reason': { title: 'Šiai savaitei keisti reikia priežasties', chip: 'Reikia priežasties', law: 'Ši savaitė jau išsiųsta darbuotojams. Po to keisti galima tik nurodžius rašytinę priežastį.',
+    action: 'Įrašykite priežastį laukelyje „Priežastis“ (pvz., „Laima paprašė papildomos pamainos“) ir paspauskite mygtuką dar kartą.' },
+  'R12-notice': { title: 'Pakeitimas – per trumpu įspėjimu', chip: 'Trumpas įspėjimas', law: 'Apie pakeitimą darbuotojai turi būti informuoti ne vėliau kaip prieš 2 darbo dienas. Vėliau – tik darbuotojui sutikus.',
+    action: 'Pirmiausia paklauskite darbuotojo. Jei sutinka, išsaugokite pakeitimą. Įrašyta priežastis lieka kaip įrašas.' },
 };
 export const R12_SUMMARY_LT: RuleText = {
   title: 'Grafikas siunčiamas prieš 7 dienas', chip: 'Grafiko paskelbimas',

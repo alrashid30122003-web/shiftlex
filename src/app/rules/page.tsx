@@ -46,7 +46,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
   const t = T[lang];
   return (
     <>
-      <SiteHeader session={s} current="/rules" />
+      <SiteHeader session={s} current="/rules" lang={lang} />
       <main className="mx-auto w-full max-w-[880px] flex-1 px-4 py-12 sm:px-8">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="flex items-center text-[32px] font-bold tracking-tight">{t.title}<Help topic="rules" /></h1>
