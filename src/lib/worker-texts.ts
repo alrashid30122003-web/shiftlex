@@ -338,7 +338,7 @@ const lt: Texts = {
   unpaidLine: (x, left) => `${x} darbo d. be užmokesčio · Jūsų ${n1(left)} atostogų d. nesikeičia`,
   swapHow: 'Pirmiausia sutinka kolega, tada ShiftLex patikrina darbo laiko taisykles abiem, tada sprendžia vadovas.',
   swapMine: 'Mano pamaina (ją perima kolega)', swapWho: 'Kolega', swapTheirs: 'Kolegos pamaina (ją perimu aš)', swapPick: 'Pasirinkite…',
-  swapLine: (mine, theirs, name) => `Jūs dirbtumėte ${theirs} vietoje ${mine}; ${name} dirbtų ${mine}.`,
+  swapLine: (mine, theirs, name) => `Jūs dirbtumėte ${theirs} vietoje ${mine}; ${name} dirbtų ${mine}${mine.endsWith('.') ? '' : '.'}`,   // a date already ends with "d."
   swapNoMine: 'Neturite būsimų pamainų, kuriomis galėtumėte keistis.', swapNoOne: 'Nė vienas Jūsų darbo vietos kolega neturi būsimų pamainų, kuriomis galėtumėte keistis.',
   swapSend: 'Siūlyti apsikeisti',
   incomingTitle: (name) => `${name} siūlo apsikeisti pamainomis`,
