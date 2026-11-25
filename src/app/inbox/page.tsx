@@ -6,6 +6,7 @@ import { asUser, type Row } from '@/lib/db';
 import { Header } from '@/components/Header';
 import { SectionTabs } from '@/components/SectionTabs';
 import { scheduleTexts } from '@/lib/schedule-texts';
+import { sentTexts } from '@/lib/sent-texts';
 import { Help } from '@/components/Help';
 import { LangSwitch } from '@/components/LangSwitch';
 import { WorkerTabs } from '@/components/WorkerTabs';
@@ -15,7 +16,7 @@ import { actOnNotice, answerOfferInInbox, answerSwapInInbox, markAllRead } from 
 
 const time = (t: Date) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 const isoDay = (t: Date) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Vilnius' });
-const when = (t: Date) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
+const when = (t: Date, lang: string = 'en') => new Date(t).toLocaleString(lang === 'lt' ? 'lt-LT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
 
 // Inbox. A WORKER gets one list, newest first, unread in bold, and every message has exactly one action done right
 // there (offer → Accept / Decline with the answer deadline; schedule sent or changed → Acknowledged; request answered
@@ -57,7 +58,7 @@ async function WorkerInbox({ s, msg }: { s: Session; msg?: string }) {
         <ul className="flex flex-col gap-2">
           {rows.map((n) => (
             <li key={n.id} id={`n-${n.id}`} className={`scroll-mt-4 rounded-xl border bg-white px-4 py-3 ${n.read_at ? 'border-[#DCE3DF]' : 'border-[#DCE3DF] border-l-4 border-l-[#0B6B5E]'}`}>
-              <div className="text-xs text-[#4B5A53]">{when(n.at)}</div>
+              <div className="text-xs text-[#4B5A53]">{when(n.at, s.lang)}</div>
               <div className={n.read_at ? 'font-medium' : 'font-bold'}>{plain(n.title)}</div>
               {n.body && <div className="text-sm text-[#4B5A53]">{plain(n.body)}</div>}
               <div className="mt-2"><Action n={n} t={t} at={at} offers={offers} swaps={swaps} btn={btn} /></div>
@@ -111,6 +112,7 @@ function Action({ n, t, at, offers, swaps, btn }: { n: Row; t: Texts; at: (d: Da
 }
 
 async function ManagerInbox({ s }: { s: Session }) {
+  const m = sentTexts(s.lang);
   const inbox = await asUser(s.userId, (q) => q("select * from notifications where channel = 'inbox' and (to_user = app_user() or to_worker = my_worker()) order by id desc limit 50"));
   return (
     <>
@@ -118,20 +120,20 @@ async function ManagerInbox({ s }: { s: Session }) {
       <main className="mx-auto w-full max-w-[720px] px-4 py-6">
         <SectionTabs current="inbox" tabs={[{ key: 'inbox', href: '/inbox', label: scheduleTexts(s.lang).tabInbox }, { key: 'sent', href: '/sent', label: scheduleTexts(s.lang).tabSent }]} />
         <div className="mb-4 flex items-end justify-between">
-          <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">Inbox</h1><Help topic="inbox" /></div>
-          {inbox.some((n) => !n.read_at) && <form action={markAllRead}><button className="text-sm font-semibold text-[#0B6B5E]">Mark all read</button></form>}
+          <div className="flex items-center"><h1 className="text-[28px] font-bold leading-tight tracking-tight">{m.inboxTitle}</h1><Help topic="inbox" /></div>
+          {inbox.some((n) => !n.read_at) && <form action={markAllRead}><button className="text-sm font-semibold text-[#0B6B5E]">{m.markAll}</button></form>}
         </div>
         <ul className="flex flex-col gap-2">
           {inbox.map((n) => (
             <li key={n.id} className={`rounded-xl border bg-white px-4 py-3 ${n.read_at ? 'border-[#DCE3DF]' : 'border-[1.5px] border-[#0B6B5E]'}`}>
-              <div className="flex justify-between gap-3 text-xs text-[#4B5A53]"><span>{when(n.at)}</span>{!n.read_at && <span className="font-bold text-[#0B6B5E]">new</span>}</div>
+              <div className="flex justify-between gap-3 text-xs text-[#4B5A53]"><span>{when(n.at, s.lang)}</span>{!n.read_at && <span className="font-bold text-[#0B6B5E]">{m.isNew}</span>}</div>
               <div className="font-semibold">{n.link ? <a href={n.link} className="hover:underline">{plain(n.title)}</a> : plain(n.title)}</div>
               {n.body && <div className="text-sm text-[#4B5A53]">{plain(n.body)}</div>}
             </li>
           ))}
-          {inbox.length === 0 && <li className="text-sm text-[#4B5A53]">No messages yet. News about your restaurant will show up here.</li>}
+          {inbox.length === 0 && <li className="text-sm text-[#4B5A53]">{m.inboxNone}</li>}
         </ul>
-        <p className="mt-6 text-sm text-[#4B5A53]">The e-mails and text messages sent to your people are listed on <Link href="/sent" className="font-semibold text-[#0B6B5E] hover:underline">Sent messages</Link>.</p>
+        <p className="mt-6 text-sm text-[#4B5A53]">{m.inboxSent} <Link href="/sent" className="font-semibold text-[#0B6B5E] hover:underline">{m.inboxSentLink}</Link>.</p>
       </main>
     </>
   );

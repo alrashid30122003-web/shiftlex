@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (242): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (247): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -542,6 +542,21 @@ opens). The old card "Welcome. Four steps…" (`FirstSteps`) is replaced by Gett
 The date of the check is one constant, `LAW_CHECKED_ON` in `src/lib/rules/rules.ts`, next to `LAW_URL`. VERIFY (marked
 in the code): the R9 numbers (8 / 12 / 180 h, Art. 119), that a worker must agree to work on a rest day (R10), the
 2 working days (R12) and the article of R8; after checking them, change the date. Tests: `src/lib/rules/rules-page.test.ts`.
+
+## Check: Reset demo, and Sent messages in LT / EN (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| Demo mode, as **Roberta** → **Inbox** → tab **Sent messages** | Next to "Fill Eglė's Inbox with 5 example messages" a box **Reset demo** |
+| In your own database | **Reset demo…** is greyed out: "Not in this database: it also holds your own work, and a reset would delete it. (a restaurant that signed up by itself, logins with real e-mail addresses)" |
+| In a database with only the demonstration (a fresh install, or a work copy after `npm run db:reset`) → **Reset demo…** → **Yes, wipe it and rebuild the demo** | After about 10 seconds the login page; the demo is clean again: week 44, nobody sick, no messages, clock Wed 28 Oct 08:00 |
+| **Fill Eglė's Inbox…** in a clean demo | Jonas sick → Thu 29 offer to Eglė · week 45 sent · holiday 9–12 Nov approved · hygiene certificate in 30 days · Saturday changed; the matching SMS lines in the table |
+| LT (chosen on Schedule or Staff) | Sent messages, the demo buttons and the manager's Inbox in Lithuanian |
+
+How it is built: `demo_reset_blockers()` (migration `20261125060000_demo_reset_check`, the 31st) names what is in the way
+(never who); `src/lib/demo-reset.ts`; the button runs `scripts/db-setup.mjs --demo` (the same as `npm run db:reset:demo`),
+so it only works where the website may rebuild its own database (PG_ADMIN_URL set: on this computer, never online).
+Texts: `src/lib/sent-texts.ts`. Tests: `src/lib/demo-reset.test.ts`.
 
 ## If something goes wrong
 
