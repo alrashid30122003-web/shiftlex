@@ -258,7 +258,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                 </summary>
                 <form className="absolute right-0 top-full z-40 mt-1 w-[320px] rounded-lg border border-[#DCE3DF] bg-white p-3 text-sm shadow-lg">
                   <input type="hidden" name="branch" value={letter} /><input type="hidden" name="week" value={monday} />
-                  <p className="mb-2 flex items-start text-[#4B5A53]">{clock.demo ? t.demoExplain(w8.dayLong(today)) : `${t.realExplain}${timerEnabled() ? ` ${t.remindersAuto}` : ''}`}<Help topic="clock" align="right" /></p>
+                  {/* a <div>, not a <p>: the "?" help button is a <details>, which a paragraph may not contain */}
+                  <div className="mb-2 flex items-start text-[#4B5A53]">{clock.demo ? t.demoExplain(w8.dayLong(today)) : `${t.realExplain}${timerEnabled() ? ` ${t.remindersAuto}` : ''}`}<Help topic="clock" align="right" /></div>
                   {clock.demo ? (
                     <>
                       <div className="mb-1 text-xs font-semibold text-[#4B5A53]">{t.moveClock}</div>
