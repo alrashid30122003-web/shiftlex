@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (185): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (193): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -395,6 +395,31 @@ What it does NOT do, on purpose or yet:
   work long and short weeks. The manager can set another number per worker. The Lithuanian wording of the written
   request and the Lithuanian texts were written by the assistant: a native speaker should read them once.
 - Real contracts and certificates are personal data: on a public demo use invented files only.
+
+## Check: worker requests — exactly five kinds (25 Nov 2026)
+
+The worker's **Requests** tab asks "What would you like to ask?" with five choices; below them, one list of all her
+requests with the answers. Every request ends with "Sent to {manager}. You'll get the answer here and in Inbox." (a swap:
+"Sent to {colleague} first, then to {manager} …"). The manager answers all of them in the **Requests** box of the
+schedule (Approve / Say no; a no needs a reason).
+
+| Do this (as Eglė, demo clock Wed 28 Oct) | You should see |
+|---|---|
+| **Holiday** → Paid holiday, 30–31 Oct | Send stays grey until both days are picked, then "This uses 2 of your days · 18 left after" |
+| **Holiday** → Unpaid day off, same days | "2 working days without pay · your 20 holiday days stay". Approved: the shifts disappear from the week; the holiday days do not change |
+| **Swap a shift** → my Fri 30 Oct, Jonas P., his Thu 29 Oct | "You would work Thu 29 Oct instead of Fri 30 Oct; Jonas P. would work Fri 30 Oct." Only colleagues of her own station are offered, with day and time only |
+| Log in as **Jonas** → Requests | "Eglė S. asks to swap a shift with you", Accept and Decline the same size. Accept → ShiftLex checks the work-time rules for both; a swap that breaks one stops here with the reason |
+| **Days I can't work** → Sun 1 Nov, a reason, tick "I'd like extra shifts" | Roberta's schedule shows "asks: can't work" on that day and "wants extra shifts" next to the name. Approved: nobody offers her a shift on those days (replacement panel: "said they can't work this day — not offered") |
+| **Certificate or my details** → phone / bank account / address / work certificate | Shows what is on file now; nothing changes until Roberta confirms. A bank account must be a correct IBAN (check digits). A certificate is made as a PDF (Lithuanian) and appears under **Documents** |
+| As **Roberta** → Schedule → **Requests** | One list: holiday, leave early, swap, days, data, lending; each with Approve / Say no |
+
+How it is built: migration `20261125000000_more_requests` (the 25th): `holiday_requests.paid`, tables `swap_requests`,
+`unavailable_requests`, `data_requests`, `worker_private` (bank account and address, readable only by the worker and the
+managers of her own restaurant, not by other restaurants' managers who can see a lent worker), and the functions
+`request_swap` → `answer_swap_colleague` → `swap_checked` (system only, after the rule check in `src/lib/requests.ts`)
+→ `answer_swap`; `request_unavailable` / `answer_unavailable` / `cant_work` / `wants_extra`; `request_data` /
+`answer_data` / `iban_ok`. The change log records data requests without their values. Tests: `src/lib/requests.test.ts`.
+VERIFY (law): the wording of a request for unpaid leave (Labour Code Art. 137) and of a work certificate.
 
 ## If something goes wrong
 
