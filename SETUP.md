@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (201): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (209): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -440,6 +440,25 @@ How it is built: migration `20261125010000_worker_inbox` (the 26th): `notificati
 (still test mode). Found while checking this (fixed, with a test): accepting an offer on the website forgot the unpaid
 breaks, counted 72 hours in a long week and refused (`offerProblems` in `src/lib/offer-answer.ts`). Tests:
 `src/lib/inbox.test.ts`.
+
+## Check: the worker's Documents page (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| As **Eglė** → **Documents** | "Job: Cook · Grill station", "Started: …" (every demo worker has a start date), Hours, Type; the contract with **Open contract** |
+| As **Roberta** → Staff → **Papers** next to Eglė → add a contract, then a second one | Eglė sees "Your contract was updated" and **I've read it**; pressed, "✓ You read it on …" (the time is kept) |
+| Eglė → **What you need for work** | Contract, health check, hygiene certificate, first-aid certificate, safety briefing (and the residence permit for non-EU workers), each ✔ valid / ⚠ expires (or is due) in N days / ✘ missing, the ones needing action first. A missing photo item: "Missing. Take a photo of your certificate and enter the date it expires." Under a date: "We'll remind you on …" (60, else 30 days before) |
+| Roberta → Staff → Papers → **Health check and safety briefing** | "Done on" and (optional) "Next by" for the health check (form E048: the doctor files it, the worker uploads nothing); the day of the safety briefing. Left empty, "next by" is one year later (VERIFY). The job can be changed in the contract form |
+| Eglė → **My records** → **Print / save PDF** | Hours by month ("October 2026: 20 h", with double pay when there is any), extra shifts accepted, swaps, hours in other restaurants; a sheet for the print window |
+| Bottom of the page | "Only you and your managers can open these files. Every view is logged." and **Who opened your files** |
+| Another worker or another restaurant's manager tries `/papers/<id>` of Eglė's file | "Not found." Nothing is written down for them; every allowed opening is (`log_file_view`) |
+
+How it is built: migration `20261125020000_documents` (the 27th): `workers.job`, start dates for the demo workers,
+first-aid photos (`worker_files.kind = 'first_aid'`), table `worker_checks` with `set_worker_check()`, the date view
+`v_paper_dates` with the checks, reminders that say "your manager will arrange it" for the checks, `log_file_view()`
+and `views_of_my_files()`. The checklist is `src/lib/papers.ts`, My records `src/lib/records.ts`. Tests:
+`src/lib/papers.test.ts` (among them: a worker cannot open another worker's documents).
+VERIFY (law): the health-check interval for food workers and the safety-briefing interval (both taken as one year).
 
 ## If something goes wrong
 

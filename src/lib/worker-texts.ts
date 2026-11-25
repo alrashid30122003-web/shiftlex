@@ -197,6 +197,8 @@ const en = {
   stValid: (date: string | null) => (date ? `✔ Valid until ${date}` : '✔ Valid'),
   stSoon: (n: number) => (n === 0 ? '⚠ Expires today' : `⚠ Expires in ${n} day${n === 1 ? '' : 's'}`),
   stMissing: '✘ Missing', stExpired: (n: number) => `✘ Expired ${n} day${n === 1 ? '' : 's'} ago`,
+  // the health check and the safety briefing are due, not expiring
+  stDue: (n: number) => (n === 0 ? '⚠ Due today' : `⚠ Due in ${n} day${n === 1 ? '' : 's'}`), stOverdue: (n: number) => `✘ Overdue by ${n} day${n === 1 ? '' : 's'}`,
   missingPhoto: 'Missing. Take a photo of your certificate and enter the date it expires.',
   missingBy: (k: string): string => ({ contract: 'Missing. Your manager adds it.', health: 'Missing. Your manager enters it after your health check.',
     safety: 'Missing. Your manager enters the date of your safety briefing.' } as Record<string, string>)[k] ?? 'Missing.',
@@ -430,6 +432,7 @@ const lt: Texts = {
   stValid: (date) => (date ? `✔ Galioja iki ${date}` : '✔ Galioja'),
   stSoon: (n) => (n === 0 ? '⚠ Baigia galioti šiandien' : `⚠ Baigs galioti po ${n} d.`),
   stMissing: '✘ Trūksta', stExpired: (n) => `✘ Nebegalioja jau ${n} d.`,
+  stDue: (n) => (n === 0 ? '⚠ Reikia šiandien' : `⚠ Reikia po ${n} d.`), stOverdue: (n) => `✘ Vėluoja ${n} d.`,
   missingPhoto: 'Trūksta. Nufotografuokite pažymėjimą ir įrašykite, iki kada jis galioja.',
   missingBy: (k) => ({ contract: 'Trūksta. Ją įkelia vadovas.', health: 'Trūksta. Vadovas įrašys po Jūsų sveikatos patikrinimo.',
     safety: 'Trūksta. Vadovas įrašys darbų saugos instruktažo datą.' } as Record<string, string>)[k] ?? 'Trūksta.',

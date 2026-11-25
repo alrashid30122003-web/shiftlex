@@ -38,7 +38,10 @@ export default async function MyPapers({ searchParams }: { searchParams: Promise
   const [current, ...older] = contracts;
   const dy = (d: string) => t.dateYear(d);
   const fact = 'flex justify-between gap-3 border-b border-[#EEF1EF] py-2 text-sm last:border-0';
-  const status = (i: Item) => (i.status === 'missing' ? t.stMissing : i.status === 'expired' ? t.stExpired(-(i.days ?? 0)) : i.status === 'soon' ? t.stSoon(i.days ?? 0) : t.stValid(i.date ? dy(i.date) : null));
+  const due = (i: Item) => i.kind === 'health' || i.kind === 'safety';   // these are due, not expiring
+  const status = (i: Item) => (i.status === 'missing' ? t.stMissing
+    : i.status === 'expired' ? (due(i) ? t.stOverdue(-(i.days ?? 0)) : t.stExpired(-(i.days ?? 0)))
+    : i.status === 'soon' ? (due(i) ? t.stDue(i.days ?? 0) : t.stSoon(i.days ?? 0)) : t.stValid(i.date ? dy(i.date) : null));
   const tone = (i: Item) => (i.status === 'missing' || i.status === 'expired' ? 'border-[#E8B4A8] bg-[#FDF3F0]' : i.status === 'soon' ? 'border-[#EBD3AE] bg-[#FFF8EC]' : 'border-[#DCE3DF] bg-white');
   const ink = (i: Item) => (i.status === 'missing' || i.status === 'expired' ? 'text-[#8F2414]' : i.status === 'soon' ? 'text-[#7A4B00]' : 'text-[#1D6B3E]');
   const h = (n: number) => t.hours(n);
