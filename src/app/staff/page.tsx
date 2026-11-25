@@ -274,7 +274,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
 
         {/* stations, and for the general manager the manager of this restaurant */}
         <div className={`mt-5 grid gap-5 ${s.role === 'gm' ? 'lg:grid-cols-2' : 'lg:grid-cols-[minmax(0,560px)]'}`}>
-          <div className="rounded-xl border border-[#DCE3DF] bg-white p-4">
+          <div id="stations" className="scroll-mt-4 rounded-xl border border-[#DCE3DF] bg-white p-4">
             <h2 className="mb-2 font-bold">{t.stations}</h2>
             <ul className="mb-3 text-sm">
               {stations.map((st) => (

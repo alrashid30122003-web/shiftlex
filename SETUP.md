@@ -58,7 +58,7 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website |
-| `npm test` | Runs all automatic tests (228): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
+| `npm test` | Runs all automatic tests (236): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
 | `npm run db:reset:demo` | The same, but without the private files in `local/`: the demo exactly as it is online |
@@ -87,7 +87,7 @@ The demo restaurants A, B and C are one group, the "Demo restaurant group". No g
 | Log out → **Log in** page → **Sign up your restaurant** (also on the home page) | The form: name of the restaurant, company (if you want), your name, e-mail, password |
 | A password of 9 characters | The browser asks for at least 10 |
 | The e-mail `roberta@demo.shiftlex.lt`, any 10-character password → **Create my restaurant** | "This e-mail address already has an account. Log in instead." What you typed stays, except the password |
-| A new e-mail (for a test: `owner@test.example`) → **Create my restaurant** | The schedule of the new restaurant with the box "Welcome. Four steps and your first week is planned": stations → work pattern → workers → fill the week |
+| A new e-mail (for a test: `owner@test.example`) → **Create my restaurant** | The schedule of the new restaurant with the box "Getting started" (since 25 Nov 2026; before: "Welcome. Four steps and your first week is planned"): stations → work pattern → workers → fill the week |
 | The top menu | Your name · General manager. No "Switch to demo mode" (only the demo group has the demo clock) |
 | **Staff** → Stations → code `GR`, name `Grill` → **Add** | "Station Grill (GR) added." The zone is **A-GR**: the new restaurant is branch A of its own group, although the demo also has an A |
 | **Patterns** → **Copy to …** under an example | The pattern is copied into the new restaurant and checked |
@@ -507,6 +507,26 @@ short week names, the menu), `src/lib/schedule-texts.ts` (EN + LT), `src/app/sch
 `profiles.schedule_compact` and `set_my_schedule_view()`. Tests: `src/lib/schedule-view.test.ts`.
 The day row stays on screen only when the whole week fits the window (from about 1000 px wide); narrower, the grid
 scrolls sideways instead.
+
+## Check: "Getting started" and "How do I…?" (25 Nov 2026)
+
+| Do this | You should see |
+|---|---|
+| As **Roberta** (clean demo) → **Schedule** | At the top **Getting started · 3 of 6 done**: ✓ Check your stations · ✓ Add your staff · ✓ Invite them · **Make next week** (marked "next") · Send it to workers · Try "Someone is sick" in demo. Each one is a link to the page where it is done |
+| Click **Try "Someone is sick" in demo** | A shift of tomorrow opens with **Mark sick (worker called in)**. Press it: the replacement list opens, and the list now says **4 of 6 done** |
+| **Make next week** → Generate, then **Send it to workers** | Both tick themselves. When all six are done the card is gone |
+| **Hide this list** | The card is gone for this login (also on another computer) |
+| A restaurant that just signed up | Five steps (no demo try-out); "Make next week" first leads to Work patterns, as a week is made from patterns |
+| The menu under your name → **How do I…?** | Seven manager cards (someone is sick tomorrow · a worker wants to leave early · busy day · a new person starts · someone leaves · end of the month · staff from another branch), then the four worker cards. Each card: three numbered steps and **Show me →** |
+| Any **?** popup | A last line **How do I…? →** that opens the card for that situation (e.g. Staff → "A new person starts") |
+| As **Eglė** → the menu under her name → **How do I…?** | Only the four worker cards (I'm sick · I want holiday · I want to swap a shift · my document runs out), each with **Show me** |
+| **Print / save as PDF** on that page | A4 portrait, two pages: no menu, no buttons, two cards side by side, a line "ShiftLex — user guide · Printed …". This is the user guide appendix |
+| **LT** / **EN** | The cards in Lithuanian. Button names of pages that are still English are quoted in English, as they appear on the screen |
+
+How it is built: `src/lib/getting-started.ts` (when each step is done), `src/components/GettingStarted.tsx`,
+migration `20261125050000_getting_started` (the 30th: `profiles.getting_started_hidden`, `set_my_getting_started()`);
+`src/app/how/page.tsx` with `src/lib/how-texts.ts` (all cards EN + LT, the "Show me" pages, which card each "?" topic
+opens). The old card "Welcome. Four steps…" (`FirstSteps`) is replaced by Getting started. Tests: `src/lib/how.test.ts`.
 
 ## If something goes wrong
 

@@ -1,6 +1,7 @@
 // The small "?" next to a panel title. A click opens two or three sentences: what the panel is for and the one thing
 // to do there; another click closes it. The texts live in src/lib/help.ts. (A plain <details>: no script needed.)
 import { HELP, type HelpTopic } from '@/lib/help';
+import { CARD_FOR_TOPIC } from '@/lib/how-texts';
 
 export function Help({ topic, align = 'left' }: { topic: HelpTopic; align?: 'left' | 'right' }) {
   const h = HELP[topic];
@@ -11,6 +12,8 @@ export function Help({ topic, align = 'left' }: { topic: HelpTopic; align?: 'lef
       <div role="note" className={`absolute top-7 z-20 w-72 max-w-[80vw] rounded-lg border border-[#C9D3CE] bg-white p-3 text-[13px] font-normal leading-snug tracking-normal text-[#15201B] shadow-lg ${align === 'right' ? 'right-0' : 'left-0'}`}>
         <div className="mb-1 font-semibold">{h.title}</div>
         {h.text}
+        {/* every popup leads on to the step-by-step cards (the card for this situation, when there is one) */}
+        <a href={`/how${CARD_FOR_TOPIC[topic] ? `#${CARD_FOR_TOPIC[topic]}` : ''}`} className="mt-2 block font-semibold text-[#0B6B5E] hover:underline">How do I…? →</a>
       </div>
     </details>
   );

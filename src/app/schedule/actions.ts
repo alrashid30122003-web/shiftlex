@@ -331,3 +331,10 @@ export async function setScheduleLang(lang: string, back: string) {
   if (lang === 'en' || lang === 'lt') await asUser(s.userId, (q) => q('select set_my_lang($1)', [lang]));
   redirect(backTo(back));
 }
+
+// "Hide this list" under "Getting started": remembered with the login.
+export async function hideGettingStarted(back: string) {
+  const s = await requireRole('manager', 'gm');
+  await asUser(s.userId, (q) => q('select set_my_getting_started(true)'));
+  redirect(backTo(back));
+}

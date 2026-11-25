@@ -33,7 +33,7 @@ export async function Header({ session, current }: { session: Session; current: 
           })}
         </nav>
         <div className="flex items-center gap-2.5 text-[13px] text-[#D3DDD8]">
-          {/* the person's menu: who is logged in, and Password */}
+          {/* the person's menu: who is logged in, "How do I…?" and Password */}
           <details className="relative">
             <summary aria-label={t.account} className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-[#2A3832] [&::-webkit-details-marker]:hidden">
               <span className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#E2F2EE] text-xs font-bold text-[#0A5449]">{initials}</span>
@@ -41,6 +41,7 @@ export async function Header({ session, current }: { session: Session; current: 
               <span aria-hidden="true" className="text-[10px]">▾</span>
             </summary>
             <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-lg border border-[#DCE3DF] bg-white py-1 text-sm text-[#15201B] shadow-lg">
+              <Link href="/how" className="block px-3 py-2 font-semibold hover:bg-[#F3F5F4]">{t.howDoI}</Link>
               <Link href="/password" className="block px-3 py-2 font-semibold hover:bg-[#F3F5F4]">{t.password}</Link>
             </div>
           </details>

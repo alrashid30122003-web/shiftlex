@@ -30,8 +30,9 @@ import { checkAll, checkPublish, type WorkShift } from '@/lib/rules/rules';
 import { texts as workerTexts } from '@/lib/worker-texts';
 import { scheduleTexts } from '@/lib/schedule-texts';
 import { coverage as coverageOf, lendingGroups, shortRange } from '@/lib/schedule-view';
-import { FirstSteps } from '@/components/FirstSteps';
-import { addShift, answerLending, copyBusy, generateWeek, makeUp, moveClock, publishWeek, removeBusy, saveBusy, setClockMode, setScheduleLang, setScheduleView } from './actions';
+import { GettingStarted } from '@/components/GettingStarted';
+import { gettingStarted } from '@/lib/getting-started';
+import { addShift, answerLending, copyBusy, generateWeek, hideGettingStarted, makeUp, moveClock, publishWeek, removeBusy, saveBusy, setClockMode, setScheduleLang, setScheduleView } from './actions';
 
 // Everything the cover panel shows for one open shift.
 async function coverData(q: Query, openShiftId: string) {
@@ -72,7 +73,23 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     return {
       clock, monday, days, branch,
       // Compact or Detailed grid: remembered with the login
-      compact: (await q<{ c: boolean }>('select schedule_compact as c from profiles where user_id = app_user()'))[0]?.c ?? false,
+      // Compact or Detailed grid, and whether "Getting started" was hidden: remembered with the login
+      me: (await q<{ compact: boolean; gs_hidden: boolean }>('select schedule_compact as compact, getting_started_hidden as gs_hidden from profiles where user_id = app_user()'))[0]
+        ?? { compact: false, gs_hidden: false },
+      // the facts behind "Getting started": who has no login yet, next week planned / sent, a sick report tried,
+      // and a shift of tomorrow to try "Mark sick" on
+      gs: await (async () => {
+        const next = addDays(mondayOf(clock.today), 7);
+        const [r] = await q<{ without_login: number; next_shifts: number; next_sent: boolean | null; sick_tried: boolean; tomorrow: string | null }>(
+          `select (select count(*)::int from v_workers w where w.branch_id = $1 and w.status = 'active'
+                     and not exists (select 1 from logins_of($1) l where l.worker_id = w.id)) as without_login,
+                  (select count(*)::int from v_shifts where branch = $2 and day between $3 and $4) as next_shifts,
+                  (select published_at is not null from schedule_weeks where branch_id = $1 and week_start = $3) as next_sent,
+                  exists (select 1 from covers where branch_id = $1) as sick_tried,
+                  (select id from v_shifts where branch = $2 and day = $5 and worker_id is not null and kind = 'planned' order by start_time, worker_code limit 1) as tomorrow`,
+          [branch.id, letter, next, addDays(next, 6), addDays(clock.today, 1)]);
+        return { next, ...r };
+      })(),
       stations: await q<Station>('select id, code, name, sort, headcount from stations where branch_id = $1', [branch.id]),
       patternCount: (await q<{ n: number }>('select count(*)::int as n from patterns where branch_id = $1 and not archived', [branch.id]))[0].n,
       workers: await q<Worker & { pattern_id: string | null }>("select id, code, full_name, station_id, pattern_id, pattern, pattern_week from v_workers where branch_id = $1 and status = 'active'", [branch.id]),
@@ -122,8 +139,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     };
   });
   if (!data) return <p className="p-8">Branch not found.</p>;
-  const { clock, monday, days, branch, compact, stations, patternCount, patterns, workers: mine, shifts, checkShifts, week, planned, approvals, lent, lentWeek, away, cover, busy, busyForm, leaveCards, splits, owes, holidays, swaps, daysAsked, dataAsked, avail } = data;
+  const { clock, monday, days, branch, me, gs, stations, patternCount, patterns, workers: mine, shifts, checkShifts, week, planned, approvals, lent, lentWeek, away, cover, busy, busyForm, leaveCards, splits, owes, holidays, swaps, daysAsked, dataAsked, avail } = data;
   const today = clock.today;
+  const compact = me.compact;
   const when = (x: Date) => new Date(x).toLocaleString(s.lang === 'lt' ? 'lt-LT' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
   const branchName = (l: string) => s.branches.find((b) => b.letter === l)?.name ?? t.branchTab(l);
   // each person with the name of their week ("long week" / "short week"), worked out for the week on the screen
@@ -240,7 +258,15 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       <Header session={s} current="/schedule" />
       <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-8">
         <Guide role={s.role === 'gm' && s.branches.length > 1 ? 'gm' : 'manager'} />
-        <FirstSteps letter={letter} stations={stations.length} patterns={patternCount} workers={own.length} planned={shifts.length > 0} />
+        {/* "Getting started": until every step is done, or "Hide this list" */}
+        {!me.gs_hidden && (() => {
+          const items = gettingStarted(
+            { stations: stations.length, workers: own.length, withoutLogin: gs.without_login, patterns: patternCount, nextWeek: isoWeek(gs.next),
+              nextPlanned: gs.next_shifts > 0, nextSent: Boolean(gs.next_sent), demo: s.demoGroup, sickTried: gs.sick_tried },
+            { stations: `/staff?branch=${letter}#stations`, staff: `/staff?branch=${letter}&add=1`, invite: `/staff?branch=${letter}&f=nologin`, patterns: `/patterns?branch=${letter}`,
+              week: link(gs.next), sick: gs.tomorrow ? `${link(mondayOf(addDays(today, 1)))}&move=${gs.tomorrow}` : '/how#sick-tomorrow' }, t);
+          return items.some((x) => !x.done) ? <GettingStarted items={items} t={t} hide={hideGettingStarted.bind(null, here)} /> : null;
+        })()}
 
         {/* title, then one row of chips: the state of the week, and what needs a look (each chip opens its list) */}
         <div className="mb-2 flex flex-wrap items-end justify-between gap-3">

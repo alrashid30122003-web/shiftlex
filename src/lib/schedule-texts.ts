@@ -10,6 +10,18 @@ const s = (n: number) => (n === 1 ? '' : 's');
 const n1 = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 const en = {
+  // the "Getting started" checklist on Schedule, and the guide
+  howDoI: 'How do I…?',
+  gsTitle: 'Getting started', gsCount: (n: number, total: number) => `${n} of ${total} done`, gsHide: 'Hide this list',
+  gsHideHint: 'Every step is also under “How do I…?” in the menu under your name.',
+  gsItems: { stations: 'Check your stations', staff: 'Add your staff', invite: 'Invite them', week: 'Make next week', send: 'Send it to workers', sick: 'Try “Someone is sick” in demo' } as Record<string, string>,
+  gsStations: (n: number) => (n ? `${n} station${s(n)}: names and people needed a day` : 'none yet: e.g. Grill, Bar'),
+  gsStaff: (n: number) => (n ? `${n} ${n === 1 ? 'person' : 'people'} with a station and a pattern` : 'nobody yet'),
+  gsInvite: (workers: number, without: number) => (!workers ? 'add your staff first' : without ? `${without} still without a login` : 'everyone can log in'),
+  gsWeek: (week: number, needPattern: boolean) => (needPattern ? 'first draw a work pattern' : `week ${week}: “Generate from patterns”`),
+  gsSend: (week: number) => `week ${week}: workers see it on their phone`,
+  gsSick: 'click a shift of tomorrow → “Mark sick”',
+  gsNext: 'next',
   // the menu at the top (managers and the general manager)
   navAll: 'All branches', navSchedule: 'Schedule', navStaff: 'Staff', navMonth: 'Month end', navInbox: 'Inbox', navRules: 'Rules',
   account: 'Your account', password: 'Password', logOut: 'Log out',
@@ -136,6 +148,17 @@ const en = {
 export type ScheduleTexts = typeof en;
 
 const lt: ScheduleTexts = {
+  howDoI: 'Kaip man…?',
+  gsTitle: 'Pradžia', gsCount: (n, total) => `atlikta ${n} iš ${total}`, gsHide: 'Slėpti šį sąrašą',
+  gsHideHint: 'Visi žingsniai yra ir skiltyje „Kaip man…?“ – meniu po Jūsų vardu.',
+  gsItems: { stations: 'Patikrinkite darbo vietas', staff: 'Pridėkite darbuotojus', invite: 'Pakvieskite juos', week: 'Sudarykite kitą savaitę', send: 'Išsiųskite ją darbuotojams', sick: 'Išbandykite „Kažkas serga“ demonstracijoje' },
+  gsStations: (n) => (n ? `${n} ${ltCount(n, 'darbo vieta', 'darbo vietos', 'darbo vietų')}: pavadinimai ir žmonių skaičius per dieną` : 'dar nėra: pvz., Grilis, Baras'),
+  gsStaff: (n) => (n ? `${n} ${ltCount(n, 'žmogus', 'žmonės', 'žmonių')} su darbo vieta ir šablonu` : 'dar nėra'),
+  gsInvite: (workers, without) => (!workers ? 'pirmiausia pridėkite darbuotojus' : without ? `${without} dar be prisijungimo` : 'visi gali prisijungti'),
+  gsWeek: (week, needPattern) => (needPattern ? 'pirmiausia nubraižykite šabloną' : `${week} savaitė: „Sudaryti pagal šablonus“`),
+  gsSend: (week) => `${week} savaitė: darbuotojai ją mato telefone`,
+  gsSick: 'spustelėkite rytojaus pamainą → „Mark sick“',
+  gsNext: 'toliau',
   navAll: 'Visi padaliniai', navSchedule: 'Grafikas', navStaff: 'Darbuotojai', navMonth: 'Mėnesio pabaiga', navInbox: 'Pranešimai', navRules: 'Taisyklės',
   account: 'Jūsų paskyra', password: 'Slaptažodis', logOut: 'Atsijungti',
   role: (role, letter) => (role === 'gm' ? 'Generalinis vadovas' : role === 'manager' ? `Vadovas ${letter ?? ''}`.trim() : 'Darbuotojas'),
