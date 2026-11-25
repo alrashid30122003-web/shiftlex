@@ -37,15 +37,18 @@ const css = (landscape: boolean) => `
   }
 `;
 
-export function PrintSheet({ landscape = false, back, children }: { landscape?: boolean; back: { href: string; label: string }; children: React.ReactNode }) {
+export function PrintSheet({ landscape = false, back, children, hint, button }: {
+  landscape?: boolean; back: { href: string; label: string }; children: React.ReactNode;
+  hint?: string; button?: string;   // the bar above the sheet in another language (the worker's pages)
+}) {
   return (
     <main className="print-page w-full px-4 py-6">
       <style>{css(landscape)}</style>
       <div className="no-print mx-auto mb-4 flex flex-wrap items-center justify-between gap-3" style={{ maxWidth: landscape ? '297mm' : '210mm' }}>
         <a href={back.href} className="text-sm font-semibold text-[#0B6B5E] hover:underline">← {back.label}</a>
         <span className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-[#4B5A53]">In the print window choose “Save as PDF” to get a file. The paper is A4{landscape ? ', lying on its side' : ''}.</span>
-          <PrintButton />
+          <span className="text-xs text-[#4B5A53]">{hint ?? <>In the print window choose “Save as PDF” to get a file. The paper is A4{landscape ? ', lying on its side' : ''}.</>}</span>
+          <PrintButton label={button} />
         </span>
       </div>
       <article className="sheet">{children}</article>

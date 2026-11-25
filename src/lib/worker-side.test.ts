@@ -349,7 +349,7 @@ describe('reminders about papers that run out', () => {
       expect(await inbox(q)).toContain('Your hygiene certificate expires in 45 days — upload the new one');
       const papers = (await loadPapers(q, egle, '2026-10-28'))!.papers;
       expect(papers.find((p) => p.kind === 'hygiene')).toMatchObject({ expires: '2026-12-12', days: 45, has_file: false });
-      expect(papers.map((p) => p.kind)).toEqual(['hygiene', 'health']);            // no residence permit line: she does not need one
+      expect(papers.map((p) => p.kind)).toEqual(['hygiene', 'first_aid']);         // no residence permit line: she does not need one
       await q("select set_my_lang('lt')");
 
       await asSystem(q);

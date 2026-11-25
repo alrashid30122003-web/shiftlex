@@ -10,7 +10,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (!s) return new Response('Please log in first.', { status: 401 });
   if (s.mustChange) return new Response('Please choose your own password first.', { status: 403 });
   if (!/^[0-9a-f-]{36}$/.test(id)) return new Response('Not found.', { status: 404 });
-  const [f] = await asUser(s.userId, (q) => q('select filename, mime, content from worker_files where id = $1 and content is not null', [id]));
+  // every opening is written down (who, which file, when) before the file is read; log_file_view says no to anyone
+  // who is not the worker, her manager or the general manager
+  const [f] = await asUser(s.userId, async (q) => {
+    const [{ ok }] = await q<{ ok: boolean }>('select log_file_view($1) as ok', [id]);
+    return ok ? q('select filename, mime, content from worker_files where id = $1 and content is not null', [id]) : [];
+  });
   if (!f) return new Response('Not found.', { status: 404 });
   const name = String(f.filename ?? 'file').replace(/[^\w.\- ]/g, '_');
   return new Response(new Uint8Array(f.content), {
