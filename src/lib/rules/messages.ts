@@ -10,6 +10,7 @@ export type RuleText = {
   chip: string;     // the same in two or three words, for the small label next to a name
   law: string;      // why it matters: the law in one everyday sentence
   action: string;   // what to do now
+  fix?: string;     // what to do on a warning card, when it differs from the general text on the Rules page
 };
 
 // R12 covers three different situations, so it has three texts. Every other rule has one.
@@ -37,7 +38,7 @@ export const RULE_TEXT: Record<TextKey, RuleText> = {
   R4: {
     title: 'Too many hours on average this month',
     chip: 'Month too full',
-    law: 'Over the month a worker may work at most 48 hours a week on average.',
+    law: 'Over the accounting period (here: one month) a worker may work at most 48 hours a week on average.',
     action: 'Plan fewer hours for this person in the coming weeks, or share their shifts with a colleague.',
   },
   R5: {
@@ -59,16 +60,25 @@ export const RULE_TEXT: Record<TextKey, RuleText> = {
     action: 'Free two days next to each other, or one day off followed by a late start.',
   },
   R8: {
-    title: 'Two shifts at the same time, or one right after the other',
+    title: 'Two shifts at the same time',
     chip: 'Two shifts at once',
-    law: 'A worker cannot be on two shifts at once, or work two shifts in a row with no rest between them.',
+    law: 'A worker cannot be on two shifts at the same time.',
     action: 'Give one of the two shifts to someone else.',
+  },
+  R9: {
+    title: 'Too much overtime',
+    chip: 'Overtime',
+    // VERIFY: 8 / 12 / 180 hours (Art. 119)
+    law: 'Overtime: at most 8 hours in any 7 days, 12 with the worker’s written agreement, and 180 hours a year.',
+    action: 'Not checked yet: ShiftLex does not count overtime. Keep the count yourself until it does.',
   },
   R10: {
     title: 'This shift must be double pay',
     chip: 'Must be double pay',
-    law: 'Work on a public holiday, or an extra shift on a day off, is paid at least double.',
-    action: 'Remove this shift and add it again. The site then marks it as double pay (2×) by itself.',
+    // VERIFY: that the worker must agree (work on a rest day not in the schedule)
+    law: 'Work on a public holiday, or a shift added on a day off after the schedule was sent, is paid at least double. The worker must agree to it.',
+    action: 'Nothing — the site marks it as double pay by itself, and the worker’s Accept is saved as their agreement.',
+    fix: 'This shift was not marked double pay. Remove it and add it again: the site then marks it 2× by itself.',
   },
   R11: {
     title: 'Part of this shift is night work',
@@ -96,6 +106,14 @@ export const RULE_TEXT: Record<TextKey, RuleText> = {
   },
 };
 
+// R12 on the Rules page: the whole rule in one text (a warning card shows one of the three situations above).
+export const R12_SUMMARY: RuleText = {
+  title: 'Send the schedule 7 days ahead', chip: 'Schedule notice',
+  // VERIFY: 2 working days' notice for a change (Art. 115(2))
+  law: 'Workers must see their schedule at least 7 days before it starts. A sent schedule may be changed only for a reason, with 2 working days’ notice.',
+  action: 'Write the reason when you change a sent week. Very late changes are recorded in the log.',
+};
+
 // Which text a problem gets (only R12 has more than one).
 export function textKey(v: Violation): TextKey {
   if (v.rule !== 'R12') return v.rule;
@@ -121,7 +139,8 @@ function here(v: Violation, week?: number): string {
     case 'R5': return (n = first(/^(\d+) working days/, m)) ? `${n} working days from ${d0} to ${d1}. The limit is 6.` : asIs(v);
     case 'R6': return (n = first(/only ([\d.]+) h rest/, m)) ? `Only ${hrs(n)} of rest between the shifts on ${d0} and ${d1}. At least 11 are needed.` : asIs(v);
     case 'R7': return (n = first(/rest only ([\d.]+) h/, m)) ? `The longest rest from ${d0} to ${d1} is ${hrs(n)}. At least 35 are needed.` : asIs(v);
-    case 'R8': return m.includes('overlap') ? `Already working at that time on ${d1}.` : `The shifts on ${d0} and ${d1} follow each other with no rest.`;
+    case 'R8': return `Already working at that time on ${d1}.`;
+    case 'R9': return asIs(v);   // not checked by the engine yet
     case 'R10': return (n = first(/paid ([\d.]+)×/, m)) ? `The shift on ${d0} is marked ${n}× pay${m.startsWith('public holiday') ? ', and that day is a public holiday' : ', and it is an extra shift on a day off'}.` : asIs(v);
     case 'R11': return (n = first(/^([\d.]+) night hour/, m)) ? `${hrs(n)} of the shift on ${d0} ${n === '1' ? 'is' : 'are'} at night.` : asIs(v);
     case 'R12-late': {
@@ -135,20 +154,45 @@ function here(v: Violation, week?: number): string {
 }
 
 // One problem, ready to show.
-export type Explained = RuleText & { key: TextKey; level: Violation['level']; worker_id: string | null; here: string; ref: string };
+export type Explained = RuleText & { key: TextKey; rule: RuleId; level: Violation['level']; worker_id: string | null; here: string; ref: string };
 
 export const ruleRef = (rule: RuleId) => `Rule ${rule} · Labour Code ${RULES[rule].article}`;
 
 export function explain(v: Violation, week?: number): Explained {
   const key = textKey(v);
-  return { ...RULE_TEXT[key], key, level: v.level, worker_id: v.worker_id, here: here(v, week), ref: ruleRef(v.rule) };
+  return { ...RULE_TEXT[key], key, rule: v.rule, level: v.level, worker_id: v.worker_id, here: here(v, week), ref: ruleRef(v.rule) };
 }
 
 // One sentence for the message after a button was refused: "Too many hours in 7 days. 60 hours planned … The limit is 52."
 export const oneLine = (v: Violation, week?: number) => { const e = explain(v, week); return `${e.title}. ${e.here}`; };
 
-// The rules page: every rule with its plain text (R12 shows its first text).
-export const textOf = (rule: RuleId): RuleText => RULE_TEXT[rule === 'R12' ? 'R12-late' : rule];
+// The rules page: every rule with its plain text, in English or Lithuanian (R12 shows the whole rule).
+export const textOf = (rule: RuleId, lang: string = 'en'): RuleText =>
+  lang === 'lt' ? (rule === 'R12' ? R12_SUMMARY_LT : RULE_TEXT_LT[rule]) : rule === 'R12' ? R12_SUMMARY : RULE_TEXT[rule];
+
+// "Art. 115(3)" as written in Lithuanian: "DK 115 str. 3 d."; "Art. 114(1), 119(3)" → "DK 114 str. 1 d., 119 str. 3 d."
+export const ltArticle = (article: string) =>
+  'DK ' + article.replace(/^Art\.\s*/, '').split(/,\s*/).map((a) => { const m = a.match(/^(\d+)(?:\(([^)]+)\))?$/); return m ? `${m[1]} str.${m[2] ? ` ${m[2]} d.` : ''}` : a; }).join(', ');
+
+// The same texts in Lithuanian (the Rules page). NOTE: written by the developer's assistant; to be read by a native speaker.
+export const RULE_TEXT_LT: Record<Exclude<RuleId, 'R12'>, RuleText> = {
+  R1: { title: 'Pamaina per ilga', chip: 'Per ilga pamaina', law: 'Viena pamaina gali trukti ne daugiau kaip 12 darbo valandų. Nemokamos pertraukos neskaičiuojamos.', action: 'Sutrumpinkite pamainą arba padalykite ją dviem žmonėms.' },
+  R2: { title: 'Per daug valandų per 7 dienas', chip: 'Per daug valandų', law: 'Darbuotojui galima suplanuoti ne daugiau kaip 52 valandas per bet kurias 7 dienas iš eilės – ne tik nuo pirmadienio iki sekmadienio.', action: 'Spustelėkite raudoną pamainą ir perduokite ją kitam, sutrumpinkite arba pašalinkite.' },
+  R3: { title: 'Per daug valandų per 7 dienas, net su papildomomis pamainomis', chip: 'Per daug valandų', law: 'Su papildomomis pamainomis ir viršvalandžiais niekas negali dirbti daugiau kaip 60 valandų per bet kurias 7 dienas iš eilės.', action: 'Perduokite vieną raudonų pamainų kitam. Šis žmogus dabar negali imti dar vienos papildomos pamainos.' },
+  R4: { title: 'Per daug valandų vidutiniškai per mėnesį', chip: 'Per pilnas mėnuo', law: 'Per apskaitinį laikotarpį (čia – vieną mėnesį) darbuotojas vidutiniškai gali dirbti ne daugiau kaip 48 valandas per savaitę.', action: 'Ateinančiomis savaitėmis suplanuokite šiam žmogui mažiau valandų arba pasidalykite jo pamainas su kolega.' },
+  R5: { title: 'Per 7 dienas nėra poilsio dienos', chip: 'Nėra poilsio dienos', law: 'Darbuotojas gali dirbti ne daugiau kaip 6 dienas per bet kurias 7 dienas iš eilės. Kiekvienam reikia poilsio dienos.', action: 'Atlaisvinkite vieną raudonų dienų: spustelėkite pamainą ir perduokite ją kitam.' },
+  R6: { title: 'Per trumpas poilsis tarp pamainų', chip: 'Per trumpas poilsis', law: 'Tarp vienos pamainos pabaigos ir kitos pradžios darbuotojas turi ilsėtis ne mažiau kaip 11 valandų.', action: 'Antrą pamainą pradėkite vėliau, pirmą baikite anksčiau arba vieną jų perduokite kitam.' },
+  R7: { title: 'Per 7 dienas nėra ilgo poilsio', chip: 'Nėra ilgo poilsio', law: 'Per bet kurias 7 dienas darbuotojas turi turėti vieną nepertraukiamą ne trumpesnį kaip 35 valandų poilsį – maždaug pusantros laisvos dienos.', action: 'Atlaisvinkite dvi gretimas dienas arba vieną laisvą dieną ir vėlesnę pradžią po jos.' },
+  R8: { title: 'Dvi pamainos tuo pačiu metu', chip: 'Dvi pamainos kartu', law: 'Darbuotojas negali dirbti dviejų pamainų tuo pačiu metu.', action: 'Vieną iš dviejų pamainų perduokite kitam.' },
+  R9: { title: 'Per daug viršvalandžių', chip: 'Viršvalandžiai', law: 'Viršvalandžiai: ne daugiau kaip 8 valandos per bet kurias 7 dienas, 12 – su rašytiniu darbuotojo sutikimu, ir 180 valandų per metus.', action: 'Dar netikrinama: ShiftLex viršvalandžių neskaičiuoja. Kol kas skaičiuokite patys.' },
+  R10: { title: 'Ši pamaina turi būti apmokama dvigubai', chip: 'Turi būti 2×', law: 'Darbas švenčių dieną arba pamaina, pridėta poilsio dieną jau išsiuntus grafiką, apmokama ne mažiau kaip dvigubai. Darbuotojas turi sutikti.', action: 'Nieko – svetainė pati pažymi dvigubą apmokėjimą, o darbuotojo „Sutinku“ išsaugomas kaip jo sutikimas.' },
+  R11: { title: 'Dalis pamainos – naktinis darbas', chip: 'Naktinis darbas', law: 'Valandos nuo 22:00 iki 06:00 yra naktinis darbas. Jos apmokamos ne mažiau kaip pusantro karto.', action: 'Grafiko keisti nereikia. Naktinės valandos mėnesio pabaigoje išvardijamos atskirai, kad būtų apmokėtos.' },
+};
+export const R12_SUMMARY_LT: RuleText = {
+  title: 'Grafikas siunčiamas prieš 7 dienas', chip: 'Grafiko paskelbimas',
+  law: 'Darbuotojai turi matyti savo grafiką ne vėliau kaip prieš 7 dienas iki jo pradžios. Išsiųstą grafiką galima keisti tik dėl priežasties, įspėjus prieš 2 darbo dienas.',
+  action: 'Keisdami išsiųstą savaitę, įrašykite priežastį. Labai vėlyvi pakeitimai užrašomi žurnale.',
+};
 
 // "Why Lukas?" under a leave-early request: why this person is suggested for the remaining hours. Plain words only;
 // the checks behind it are in cover.ts (who may be asked) and rules.ts (R1–R8 on every 7-day window, Art. 114, 115, 122).

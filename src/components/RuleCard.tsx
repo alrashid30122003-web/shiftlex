@@ -3,6 +3,7 @@
 // The rule id and the article are one small grey line at the bottom. All texts come from src/lib/rules/messages.ts.
 import { explain, type Explained } from '@/lib/rules/messages';
 import type { Violation } from '@/lib/rules/rules';
+import { RuleRef } from './LawLink';
 
 // Problems of the same kind share one card (nine people over the weekly limit = one card with nine lines).
 export function RuleCards({ violations, name, week, anchors = false, className = 'grid gap-3 lg:grid-cols-2' }: {
@@ -29,8 +30,8 @@ export function RuleCards({ violations, name, week, anchors = false, className =
             ) : (
               <p className="mt-1">{e.law} {items.map((x) => x.here).filter((t, i, all) => all.indexOf(t) === i).join(' ')}</p>
             )}
-            <p className="mt-2"><span className="font-semibold">What to do: </span>{e.action}</p>
-            <p className="mt-2 text-[11px] text-[#6B7872]">{e.ref}</p>
+            <p className="mt-2"><span className="font-semibold">What to do: </span>{e.fix ?? e.action}</p>
+            <p className="mt-2 text-[11px] text-[#6B7872]"><RuleRef rule={e.rule} /></p>
           </article>
         );
       })}
@@ -43,7 +44,7 @@ export function RuleLine({ v, week }: { v: Violation; week?: number }) {
   const e = explain(v, week);
   return (
     <span className={`text-xs ${e.level === 'error' ? 'text-[#8F2414]' : 'text-[#7A4B00]'}`}>
-      <b>{e.title}.</b> {e.here} <span className="whitespace-nowrap text-[11px] font-normal text-[#6B7872]">{e.ref}</span>
+      <b>{e.title}.</b> {e.here} <span className="whitespace-nowrap text-[11px] font-normal text-[#6B7872]"><RuleRef rule={e.rule} /></span>
     </span>
   );
 }

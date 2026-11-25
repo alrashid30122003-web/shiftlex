@@ -4,7 +4,8 @@ import { branchLetterFor, requireRole } from '@/lib/session';
 import { asUser } from '@/lib/db';
 import { Header } from '@/components/Header';
 import { Help } from '@/components/Help';
-import { RULE_TEXT, ruleRef } from '@/lib/rules/messages';
+import { RULE_TEXT } from '@/lib/rules/messages';
+import { RuleRef } from '@/components/LawLink';
 import { W, pay, plain } from '@/lib/words';
 import { dayLabel } from '@/lib/dates';
 import { isMonth, loadMonth, monthLabel } from '@/lib/month';
@@ -104,7 +105,7 @@ export default async function MonthPage({ searchParams }: { searchParams: Promis
             <h3 className="font-bold text-[#8F2414]">{RULE_TEXT.R4.title}</h3>
             <p className="mt-1">{RULE_TEXT.R4.law} Over the limit: {m.rows.filter((r) => r.overAverage).map((r) => `${r.worker.full_name} (${r.avgWeek} h a week)`).join(', ')}.</p>
             <p className="mt-2"><span className="font-semibold">What to do: </span>{RULE_TEXT.R4.action}</p>
-            <p className="mt-2 text-[11px] text-[#6B7872]">{ruleRef('R4')}</p>
+            <p className="mt-2 text-[11px] text-[#6B7872]"><RuleRef rule="R4" /></p>
           </div>
         )}
 

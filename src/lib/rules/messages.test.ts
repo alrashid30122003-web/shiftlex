@@ -27,7 +27,7 @@ describe('Rule texts (messages.ts)', () => {
     expect(explain(only('R3', [...week, sh('2026-11-14', '10:00', '12:00', { kind: 'cover', rate: 2 })])).here).toMatch(/^62 hours from .* extra shifts included\. The limit is 60\.$/);
     expect(explain(only('R5', ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'].map((d) => sh(d, '10:00', '14:00')))).here).toBe('7 working days from Mon 9 to Sun 15. The limit is 6.');
     expect(explain(only('R6', [sh('2026-11-09', '10:00', '22:00'), sh('2026-11-10', '06:00', '12:00')])).here).toBe('Only 8 hours of rest between the shifts on Mon 9 and Tue 10. At least 11 are needed.');
-    expect(explain(only('R8', [sh('2026-11-09', '10:00', '16:00'), sh('2026-11-09', '16:00', '22:00')])).here).toMatch(/follow each other with no rest/);
+    expect(explain(only('R8', [sh('2026-11-09', '10:00', '16:00'), sh('2026-11-09', '14:00', '22:00')])).here).toBe('Already working at that time on Mon 9.');
     expect(explain(only('R10', [sh('2026-11-01', '10:00', '18:00')])).here).toBe('The shift on Sun 1 Nov is marked 1× pay, and that day is a public holiday.');
     expect(explain(only('R11', [sh('2026-11-09', '15:00', '23:00')])).here).toBe('1 hour of the shift on Mon 9 is at night.');
     expect(explain(checkAverage(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'].map((d) => sh(d)), '2026-11-02', '2026-11-08')[0]).here).toBe('60 hours a week on average. The limit is 48.');

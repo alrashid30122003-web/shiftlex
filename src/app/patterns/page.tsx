@@ -7,6 +7,7 @@ import { SectionTabs } from '@/components/SectionTabs';
 import { scheduleTexts } from '@/lib/schedule-texts';
 import { Help } from '@/components/Help';
 import { RuleCards, RuleLine } from '@/components/RuleCard';
+import { LawLink } from '@/components/LawLink';
 import { plain } from '@/lib/words';
 import { longDay, mondayOf } from '@/lib/dates';
 import { BREAK_RULES, coverage, patternReport, weekdayName, type BreakRule, type Pattern } from '@/lib/rotation';
@@ -97,7 +98,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
           </label>
           <label className="flex items-center gap-2"><input type="checkbox" name="closed" defaultChecked={branch.closed_on_holidays} /> Closed on public holidays</label>
           <button className="rounded-lg border border-[#0B6B5E] px-3 py-1 text-xs font-semibold text-[#0B6B5E]">Save</button>
-          <span className="text-xs text-[#6B7872]">Unpaid breaks are not working time. Hours, law checks and the timesheet are counted without them. (Labour Code Art. 122(1))</span>
+          <span className="text-xs text-[#6B7872]">Unpaid breaks are not working time. Hours, law checks and the timesheet are counted without them. (<LawLink article="Art. 122(1)" />)</span>
         </form>
 
         {showForm && (

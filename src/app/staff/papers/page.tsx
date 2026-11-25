@@ -8,6 +8,7 @@ import { loadPapers, PAPER_KINDS } from '@/lib/papers';
 import { daysUntil } from '@/lib/worker';
 import { texts } from '@/lib/worker-texts';
 import { plain } from '@/lib/words';
+import { LawLink } from '@/components/LawLink';
 import { removeFile, saveFacts, setCheck } from './actions';
 
 const when = (t: Date) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vilnius' });
@@ -70,7 +71,7 @@ export default async function StaffPapers({ searchParams }: { searchParams: Prom
             <label>Holiday days a year<br /><input type="number" name="leave_days" min={0} max={60} step={0.5} defaultValue={w.leave_days} className={`${input} w-24`} /></label>
             <button className="rounded-lg bg-[#0B6B5E] px-4 py-2 text-sm font-semibold text-white">Save</button>
           </form>
-          <p className="mt-1 text-[11px] text-[#6B7872]">Holiday days: 20 working days is the usual number for a five-day week; check the Labour Code (Art. 126, 138) for your work pattern and for parents.</p>
+          <p className="mt-1 text-[11px] text-[#6B7872]">Holiday days: 20 working days is the usual number for a five-day week; check the <LawLink article="Art. 126, 138" /> for your work pattern and for parents.</p>
 
           <form action="/papers/upload" method="post" encType="multipart/form-data" className="mt-4 flex flex-wrap items-end gap-3 border-t border-[#EEF1EF] pt-3 text-xs font-semibold">
             <input type="hidden" name="worker" value={id} /><input type="hidden" name="kind" value="contract" />

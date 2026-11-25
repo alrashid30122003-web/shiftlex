@@ -86,9 +86,12 @@ describe('R7 at least 35 h uninterrupted rest in any 7 days (Art. 122(2))', () =
   });
 });
 
-describe('R8 no two shifts in a row (Art. 115(4))', () => {
-  it('a shift starting when the last one ends', () => {
-    expect(rules([sh('L', oct(26), '10:00', '18:00'), { ...sh('L', oct(26), '18:00', '22:00'), id: 'second' }])).toEqual(['R8']);
+describe('R8 no two shifts at the same time', () => {
+  it('two shifts that overlap', () => {
+    expect(rules([sh('L', oct(26), '10:00', '18:00'), { ...sh('L', oct(26), '16:00', '22:00'), id: 'second' }])).toEqual(['R8']);
+  });
+  it('a shift starting when the last one ends is not R8 any more: 0 h of rest is too little rest (R6)', () => {
+    expect(rules([sh('L', oct(26), '10:00', '18:00'), { ...sh('L', oct(26), '18:00', '22:00'), id: 'second' }])).toEqual(['R6']);
   });
 });
 

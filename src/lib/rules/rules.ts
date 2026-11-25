@@ -3,13 +3,20 @@
 // Rolling rules (R2, R3, R5, R7) check EVERY 7-day window, not the calendar week.
 import { HOLIDAYS, addDays, dayLabel, isoDow } from '../dates';
 
-export type RuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R10' | 'R11' | 'R12';
+export type RuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10' | 'R11' | 'R12';
 // break_minutes = unpaid break inside the shift: it is not working time (Art. 122(1)), so hours count without it
 export type WorkShift = { id: string; worker_id: string | null; day: string; start_time: string; end_time: string; kind: string; rate: number; station_id?: string; break_minutes?: number };
 export type Violation = { rule: RuleId; article: string; level: 'error' | 'warning'; worker_id: string | null; days: string[]; message: string };
 
-// The rules table (same as in the thesis). Limits are in hours.
-export const RULES: Record<RuleId, { title: string; article: string; limit?: number }> = {
+// The official consolidated text of the Labour Code, and the day the articles below were last checked against it.
+// Shown on the Rules page; every "Labour Code Art. …" on the site links to this text.
+export const LAW_URL = 'https://e-seimas.lrs.lt/portal/legalAct/lt/TAD/10c6bfd07bd511e6a0f68fd135e6f40c';
+// VERIFY: 28 Oct 2026 is when the articles of R1–R8 and R10–R12 were checked. The texts added on 25 Nov 2026 (R9,
+// "the worker must agree" in R10, the 2 working days in R12) still need a look at the official text; then change the date.
+export const LAW_CHECKED_ON = '2026-10-28';
+
+// The rules table (same as in the thesis). Limits are in hours. checked: false = shown on the Rules page, not checked yet.
+export const RULES: Record<RuleId, { title: string; article: string; limit?: number; checked?: false }> = {
   R1: { title: 'Max shift length', article: 'Art. 114(2)', limit: 12 },
   R2: { title: 'Max planned hours in any 7 days', article: 'Art. 115(3)', limit: 52 },
   R3: { title: 'Absolute max in any 7 days incl. overtime', article: 'Art. 114(2)', limit: 60 },
@@ -17,7 +24,11 @@ export const RULES: Record<RuleId, { title: string; article: string; limit?: num
   R5: { title: 'Max working days in any 7 days', article: 'Art. 114(4)', limit: 6 },
   R6: { title: 'Daily rest between shifts', article: 'Art. 122(2)', limit: 11 },
   R7: { title: 'Uninterrupted weekly rest in any 7 days', article: 'Art. 122(2)', limit: 35 },
-  R8: { title: 'No two shifts in a row', article: 'Art. 115(4)' },
+  // VERIFY: the article for "no two shifts at the same time" (it was "no two shifts in a row", Art. 115(4), until 25 Nov 2026)
+  R8: { title: 'No two shifts at the same time', article: 'Art. 115(4)' },
+  // VERIFY: 8 h in any 7 days, 12 h with the worker's written agreement, 180 h a year (Art. 119). Not checked by the engine:
+  // overtime only shows against the working-time norm of the whole accounting period.
+  R9: { title: 'Overtime: ≤ 8 h in 7 days (12 h with written agreement), ≤ 180 h a year', article: 'Art. 119', checked: false },
   R10: { title: 'Pay ≥ 2× on a public holiday or unscheduled rest day', article: 'Art. 144(1–2)' },
   R11: { title: 'Pay ≥ 1.5× for night work (22:00–06:00)', article: 'Art. 117, 144(3–4)' },
   R12: { title: 'Schedule 7 days ahead; changes with a reason and 2 working days’ notice', article: 'Art. 115(2)' },
@@ -69,12 +80,12 @@ export function checkWorker(shifts: WorkShift[], range?: { from: string; to: str
     if (nightMinutes(s) > 0 && s.rate < 1.5) out.push(v('R11', worker, [s.day], `${fmt(nightMinutes(s) / 60)} night hour(s) — pay them at least 1.5× (listed in the timesheet)`, 'warning'));
   }
 
-  // R6 daily rest ≥ 11 h and R8 no two shifts in a row (back to back or overlapping)
+  // R8 no two shifts at the same time (they overlap) and R6 daily rest ≥ 11 h. Two shifts back to back (the second starts
+  // when the first ends) have 0 h of rest between them, so they are an R6 problem, not R8 (changed 25 Nov 2026).
   for (let i = 1; i < mine.length; i++) {
     const rest = (span(mine[i]).start - span(mine[i - 1]).end) / 60;
     const days = [mine[i - 1].day, mine[i].day];
     if (rest < 0) out.push(v('R8', worker, days, `shifts overlap — already working on ${dayLabel(mine[i].day)}`));
-    else if (rest === 0) out.push(v('R8', worker, days, 'two shifts in a row with no break'));
     else if (rest < 11) out.push(v('R6', worker, days, `only ${fmt(rest)} h rest between shifts, at least 11 h`));
   }
 
