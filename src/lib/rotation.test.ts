@@ -1,7 +1,11 @@
 // Tests for work patterns and the date helpers. Run: npm test
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { dayLabel, isoWeek, mondayOf, weekDays } from './dates';
 import { breakMinutes, coverage, cycleWeek, generateWeek, patternReport, type BreakRule, type Pattern, type PatternDay, longWeekParity, startWeekLabel, weekName } from './rotation';
+
+// Database tests wait their turn while all test files run at once (each alone takes about 1 s), so they get
+// 30 seconds instead of vitest's 5, like the other database test files.
+vi.setConfig({ testTimeout: 30_000 });
 
 // build a pattern from a short text per week: 7 characters, W = work (default times), - = rest; or explicit times
 const W = (s = '10:00', e = '22:00'): PatternDay => ({ start: s, end: e });

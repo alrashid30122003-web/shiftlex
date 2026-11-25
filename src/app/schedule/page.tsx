@@ -13,7 +13,7 @@ import { LeaveRequestCard } from '@/components/LeaveCard';
 import { HolidayRequestCard } from '@/components/HolidayCard';
 import { holidayCards } from '@/lib/holiday';
 import { leaveClashes } from '@/lib/worker';
-import { loadCover, rankCandidates } from '@/lib/cover';
+import { coverOffers, loadCover, rankCandidates } from '@/lib/cover';
 import { getClock } from '@/lib/clock';
 import { timerEnabled } from '@/lib/ticker';
 import { HOLIDAYS, addDays, dayLabel, dayMonth, isoWeek, longDay, mondayOf, weekChoices, weekDays, weekRange } from '@/lib/dates';
@@ -44,7 +44,7 @@ async function coverData(q: Query, openShiftId: string) {
   return {
     cover: await loadCover(q, c.id),
     candidates: await rankCandidates(q, c.id),
-    offers: await q('select o.*, w.full_name, w.branch from offers o join v_workers w on w.id = o.worker_id where o.cover_id = $1 order by o.created_at', [c.id]),
+    offers: await coverOffers(q, c.id),
     events: await q('select * from cover_events where cover_id = $1 order by id', [c.id]),
     deadline: (await q(`select * from deadlines where kind = 'NP-SD2' and worker_id = (select worker_id from shifts where id = $1)
                         order by created_at desc limit 1`, [c.sick_shift_id]))[0],
@@ -189,7 +189,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           </div>
         </div>
 
-        {params.msg && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
+        {params.msg && !cover && <p className="mb-4 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-4 py-2.5 text-sm text-[#0A5449]">{plain(params.msg)}</p>}
 
         {!s.demoGroup ? (
           <p className="mb-4 rounded-lg border border-dashed border-[#C9D3CE] bg-white px-3 py-2 text-sm">
@@ -281,7 +281,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           </div>
         )}
 
-        {cover && <CoverPanel {...cover} letter={letter} monday={monday} />}
+        {cover && <CoverPanel {...cover} letter={letter} monday={monday} msg={params.msg ? plain(params.msg) : null} />}
 
         <div className="mb-4 flex flex-wrap items-center gap-3">
           {s.role === 'gm' && s.branches.length > 1 && (

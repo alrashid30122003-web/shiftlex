@@ -36,7 +36,7 @@ async function onWeek(form: FormData, work: (q: Query, w: Week) => Promise<strin
     msg = `Not saved: ${(e as Error).message}`;
   }
   const [text, cover] = msg.split('|');
-  redirect(`/schedule?branch=${letter}&week=${monday}&msg=${encodeURIComponent(text)}${cover ? `&cover=${cover}` : ''}`);
+  redirect(`/schedule?branch=${letter}&week=${monday}&msg=${encodeURIComponent(text)}${cover ? `&cover=${cover}#cover` : ''}`);
 }
 
 // Creates the week's shifts from each worker's pattern. Shifts that already exist (or were removed) are left alone,

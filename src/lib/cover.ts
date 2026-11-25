@@ -41,6 +41,24 @@ export const plannedInTime = (c: Pick<CoverTarget, 'pay_rate'>) => c.pay_rate !=
 export const payFor = (c: Pick<CoverTarget, 'pay_rate' | 'rate'>) => (plannedInTime(c) ? Math.max(Number(c.rate), Number(c.pay_rate)) : Math.max(Number(c.rate), 2));
 
 // Everyone who could take the shift, best first, with the result of the Labour Code check.
+// The offers of one replacement, oldest first, each with the name and restaurant of the person asked.
+// A manager may not read another restaurant's staff list, so for a person lent from there the name comes from the
+// list of people who may be asked (other_branch_candidates), the same list the panel shows. Before 25 Nov 2026 such
+// an offer was left out (an inner join), so the panel did not see that a question was open and kept its buttons.
+export async function coverOffers(q: Query, coverId: string): Promise<Row[]> {
+  const rows = await q('select o.*, w.full_name, w.branch from offers o left join v_workers w on w.id = o.worker_id where o.cover_id = $1 order by o.created_at', [coverId]);
+  if (rows.some((r) => !r.full_name)) {
+    const c = await loadCover(q, coverId);
+    const others = c.open_shift_id ? await q<{ id: string; full_name: string; branch: string }>('select id, full_name, branch from other_branch_candidates($1)', [c.open_shift_id]) : [];
+    for (const r of rows.filter((x) => !x.full_name)) {
+      const p = others.find((x) => x.id === r.worker_id);
+      r.full_name = p?.full_name ?? 'a colleague from another restaurant';
+      r.branch = p?.branch ?? null;
+    }
+  }
+  return rows;
+}
+
 export async function rankCandidates(q: Query, coverId: string): Promise<Candidate[]> {
   return rankFor(q, await loadCover(q, coverId), await q('select worker_id, status from offers where cover_id = $1', [coverId]));
 }

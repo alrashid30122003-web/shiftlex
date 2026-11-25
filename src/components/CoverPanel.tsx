@@ -13,13 +13,14 @@ const asked: Record<string, string> = {
   pending: 'offer waiting', awaiting_approval: 'waiting for approval', accepted: 'accepted', declined: 'declined', expired: 'no answer', refused: 'lending refused',
 };
 
-export function CoverPanel({ cover, candidates, offers, events, deadline, letter, monday }: {
+export function CoverPanel({ cover, candidates, offers, events, deadline, letter, monday, msg = null }: {
   cover: Row; candidates: Candidate[]; offers: Row[]; events: Row[]; deadline: Row | undefined; letter: string; monday: string;
+  msg?: string | null;   // the answer to the last button pressed here, shown inside the panel where the manager is looking
 }) {
   const active = offers.find((o) => o.status === 'pending' || o.status === 'awaiting_approval');
   const done = cover.status === 'covered';
   return (
-    <div className="mb-4 rounded-xl border-[1.5px] border-[#0B6B5E] bg-white p-4">
+    <div id="cover" className="mb-4 scroll-mt-4 rounded-xl border-[1.5px] border-[#0B6B5E] bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center text-xs font-semibold text-[#0B6B5E]">{done ? W.replacementFound : W.findReplacement} · a replacement is always asked, never ordered<Help topic="replacement" /></div>
@@ -29,10 +30,13 @@ export function CoverPanel({ cover, candidates, offers, events, deadline, letter
         <a href={`/schedule?branch=${letter}&week=${monday}`} className="text-sm font-semibold text-[#4B5A53] hover:underline">Close</a>
       </div>
 
+      {msg && <p role="status" className="mt-3 rounded-lg border border-[#9FD1C5] bg-[#E2F2EE] px-3 py-2 text-sm text-[#0A5449]">{msg}</p>}
+
       {active && <p className="mt-3 rounded-lg bg-[#E2F2EE] px-3 py-2 text-sm text-[#0A5449]">
         {active.status === 'pending'
           ? <>Waiting for <b>{active.full_name}</b> to answer · until {time(active.expires_at)}. If there is no answer, the next person is asked automatically.</>
-          : <>Waiting for Manager {active.branch} to approve lending <b>{active.full_name}</b>.</>}
+          : <>Waiting for Manager {active.branch ?? 'of the other restaurant'} to approve lending <b>{active.full_name}</b>{String(active.full_name).endsWith('.') ? '' : '.'} If Manager {active.branch ?? ''} says no, the next person is asked.</>}
+        <span className="mt-0.5 block text-xs">Only one person is asked at a time, so two people can never both say yes. That is why the other buttons are hidden until this answer comes.</span>
       </p>}
 
       {!done && (

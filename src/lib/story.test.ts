@@ -1,14 +1,14 @@
 // The step 4 "done when": both demo stories run end to end against the real database, as the real users,
 // inside one transaction that is undone at the end (the demo data is never changed by tests).
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
   const i = line.indexOf('=');
   if (i > 0 && !line.startsWith('#')) process.env[line.slice(0, i).trim()] ??= line.slice(i + 1).trim();
 }
 const { asUser } = await import('./db');
-const { SYSTEM_USER, rankCandidates, runEscalation, sendNextOffer, sendOffer, approveOffer } = await import('./cover');
+const { SYSTEM_USER, coverOffers, rankCandidates, runEscalation, sendNextOffer, sendOffer, approveOffer } = await import('./cover');
 const { closeMonth } = await import('./month');
 const { generateWeek, patternReport } = await import('./rotation');
 const { DEMO_START, getClock, setClockMode } = await import('./clock');
@@ -23,6 +23,10 @@ const { actStatus, loadActs } = await import('./acts');
 const { lendingActPdf } = await import('./documents');
 const { default: ExcelJS } = await import('exceljs');
 type Q = Parameters<Parameters<typeof asUser>[1]>[0];
+
+// Database tests wait their turn while all test files run at once (each alone takes about 1 s), so they get
+// 30 seconds instead of vitest's 5, like the other database test files.
+vi.setConfig({ testTimeout: 30_000 });
 
 // switch the person the database thinks is asking (as the website does at the start of each request)
 async function as(q: Q, email: string) {
@@ -656,3 +660,28 @@ describe('Leave early / come late', () => {
   });
 });
 
+
+describe('the replacement panel sees a question to another restaurant’s worker', () => {
+  it('Povilas asks for Paulius (branch B): the panel names him and waits; a second question is refused until then', async () => {
+    await story(async (q) => {
+      await as(q, 'c-003@demo.shiftlex.lt');
+      const open = (await q('select report_sick($1) as id', [await shiftOf(q, 'C-003', '2026-10-29')]))[0].id;
+      const povilas = await as(q, 'povilas@demo.shiftlex.lt');
+      const [cover] = await q('select id from covers where open_shift_id = $1', [open]);
+      const ranked = await rankCandidates(q, cover.id);
+      const paulius = ranked.find((c) => c.code === 'B-004')!;
+      expect(await sendOffer(q, cover.id, paulius.id, { userId: povilas, role: 'manager' })).toBe('Manager B has been asked to approve lending Paulius D. (B-004).');
+      // the panel's list of questions: Paulius is named although Povilas cannot open branch B's staff list
+      expect((await coverOffers(q, cover.id)).map((o) => [o.full_name, o.branch, o.status])).toEqual([['Paulius D.', 'B', 'awaiting_approval']]);
+      // one question at a time: nobody else can be asked until Manager B has answered
+      const other = ranked.find((c) => c.id !== paulius.id && !c.away && c.problems.length === 0)!;
+      expect(other).toBeTruthy();
+      expect(await sendOffer(q, cover.id, other.id, { userId: povilas, role: 'manager' })).toBe('An offer is already waiting for an answer — one offer at a time.');
+      // Roberta says yes: the question becomes an offer to Paulius, still named in Povilas's panel
+      const roberta = await as(q, 'roberta@demo.shiftlex.lt');
+      await approveOffer(q, (await q("select id from offers where status = 'awaiting_approval'"))[0].id, true, { userId: roberta, role: 'manager' });
+      await q("select set_config('app.user_id', $1, true)", [povilas]);
+      expect((await coverOffers(q, cover.id)).map((o) => [o.full_name, o.status])).toEqual([['Paulius D.', 'pending']]);
+    });
+  });
+});
