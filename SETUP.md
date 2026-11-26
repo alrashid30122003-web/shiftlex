@@ -591,7 +591,7 @@ Tests: `src/lib/home-and-cards.test.ts`. VERIFY: "Data stored in the EU" for the
 - `npm` is "not recognized" → close and reopen VS Code (it reads the new PATH), or restart the computer.
 - "connect ECONNREFUSED 127.0.0.1:5432" → PostgreSQL is not running: Windows Start → **Services** → `postgresql-x64-18` → Start.
 - "password authentication failed" → the passwords in `.env.local` do not match; ask in the chat.
-- "An unexpected Turbopack error … failed to create junction point … Access is denied" → Windows (OneDrive) refuses the folder link Next.js makes for the database driver. `next.config.ts` already avoids it in development by bundling `pg`; if it comes back, stop the website, delete the `.next` folder and start again.
+- "An unexpected Turbopack error … failed to create junction point … Access is denied" → Windows (OneDrive) refuses the folder links Turbopack makes in `.next/dev/node_modules` (for pg, rimraf …). Since 27 Nov 2026 `npm run dev` uses webpack (`next dev --webpack`), which makes no such links; Tailwind goes through PostCSS (`postcss.config.mjs`). If it ever shows again: stop the server, delete `.next`, start again.
 - Anything else: copy the exact message into the chat.
 
 ## What was built (for the thesis, chapter 3)
