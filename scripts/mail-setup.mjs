@@ -96,6 +96,6 @@ if (choice !== '0') {
       console.log(`Could not reach the service: ${e.message}`);
     }
   }
-  console.log('\nThe running website reads the new settings by itself. E-mails go out only on the real date, never in demo mode.');
+  console.log('\nThe website reads these settings when it starts: restart it once. E-mails go out only on the real date, never in demo mode.');
 }
 finish();
