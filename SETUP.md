@@ -57,7 +57,8 @@ If PowerShell answers "running scripts is disabled on this system", type `npm.cm
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Starts the website |
+| `npm run dev` | Starts the website in development mode (webpack): every code change shows at once, but a browser add-on that marks form fields (for example a password manager) makes a red "hydration" message appear |
+| `npm run build`, then `npm start` | The website as it runs online ("finished mode", used locally since 28 Nov 2026 and for the defence): no red messages, no "N" button, faster. After a code change run `npm run build` again and restart |
 | `npm test` | Runs all automatic tests (255): work patterns, rules engine, the plain-language rule texts and glossary, security, sign-up and the wall between restaurant groups, logins made by a manager and one's own password, both step 4 stories, the timesheet, the month-end close, the patterns in the database, the clock switch, publishing, the escalation timer, archiving with Undo, busy days and leave early / come late. They pass in both clock modes. All should be green on a clean demo. The story tests need the demo days around 28 Oct 2026 as the migrations make them: if you generated other October weeks or left an offer unanswered in demo mode, a few of them fail although the website is fine (the tests undo everything they do themselves) |
 | `npm run db:update` | Applies new database changes and **keeps your data**. Use it after a change that touches the database |
 | `npm run db:reset` | **Wipes** the database and loads the demo again (week 44, nobody sick yet, demo clock Wed 28 Oct 08:00), then any private files in `local/` |
