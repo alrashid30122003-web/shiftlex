@@ -83,6 +83,13 @@ describe('the worker’s texts (one file, two languages)', () => {
     expect(TEXTS.en.sayingNo).toBe('Saying no is fine and is never counted against you.');
     expect(TEXTS.en.sickDone).toBe('Your manager has been told. You don’t need to call anyone. Nobody else sees why.');
     expect(TEXTS.lt.holiday('All Saints’ Day')).toBe('Visų Šventųjų diena');
+    // an offer asks about a day as a time ("dirbti ketvirtadienį"), not with the name of the day ("ketvirtadienis")
+    expect(TEXTS.en.canYouWork(TEXTS.en.dayWhen('2026-10-29'), '10:00–22:00', 'grill', null))
+      .toBe('Can you work Thursday 29 October, 10:00–22:00, at the grill?');
+    expect(TEXTS.lt.canYouWork(TEXTS.lt.dayWhen('2026-10-29'), '10:00–22:00', 'Grill', null))
+      .toBe('Ar galite dirbti ketvirtadienį, spalio 29 d., 10:00–22:00, vietoje „Grill“?');
+    expect(['2026-10-26', '2026-10-27', '2026-10-28', '2026-10-30', '2026-10-31', '2026-11-01'].map((d) => TEXTS.lt.dayWhen(d).split(',')[0]))
+      .toEqual(['pirmadienį', 'antradienį', 'trečiadienį', 'penktadienį', 'šeštadienį', 'sekmadienį']);
   });
   it('the database’s short error codes become sentences', () => {
     expect(holidayError(TEXTS.en, 'holiday:left:5:3')).toBe('This needs 5 days, but you have only 3 left.');

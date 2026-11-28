@@ -18,6 +18,8 @@ const EN_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const LT_WD = ['Pr', 'An', 'Tr', 'Kt', 'Pn', 'Št', 'Sk'];
 const LT_WD_LONG = ['pirmadienis', 'antradienis', 'trečiadienis', 'ketvirtadienis', 'penktadienis', 'šeštadienis', 'sekmadienis'];
+// the same days as the time when something happens ("dirbti ketvirtadienį"), not as the name of the day
+const LT_WD_WHEN = ['pirmadienį', 'antradienį', 'trečiadienį', 'ketvirtadienį', 'penktadienį', 'šeštadienį', 'sekmadienį'];
 const LT_MON_GEN = ['sausio', 'vasario', 'kovo', 'balandžio', 'gegužės', 'birželio', 'liepos', 'rugpjūčio', 'rugsėjo', 'spalio', 'lapkričio', 'gruodžio'];
 const LT_MONTH = ['Sausis', 'Vasaris', 'Kovas', 'Balandis', 'Gegužė', 'Birželis', 'Liepa', 'Rugpjūtis', 'Rugsėjis', 'Spalis', 'Lapkritis', 'Gruodis'];
 // the public holidays of src/lib/dates.ts, by their English name
@@ -34,6 +36,7 @@ const en = {
   day: (iso: string) => { const p = parts(iso); return `${EN_WD[p.wd]} ${p.d} ${EN_MON[p.m]}`; },                 // Fri 30 Oct
   dayShort: (iso: string) => { const p = parts(iso); return `${EN_WD[p.wd]} ${p.d}${p.d === 1 ? ' ' + EN_MON[p.m] : ''}`; },   // Fri 30
   dayLong: (iso: string) => { const p = parts(iso); return `${EN_WD_LONG[p.wd]} ${p.d} ${EN_MONTH[p.m]}`; },       // Friday 30 October
+  dayWhen: (iso: string) => { const p = parts(iso); return `${EN_WD_LONG[p.wd]} ${p.d} ${EN_MONTH[p.m]}`; },       // (work) Friday 30 October
   dateOnly: (iso: string) => { const p = parts(iso); return `${p.d} ${EN_MON[p.m]}`; },                             // 30 Oct
   dateYear: (iso: string) => { const p = parts(iso); return `${p.d} ${EN_MON[p.m]} ${p.y}`; },                      // 30 Oct 2026
   range: (a: string, b: string) => { const p = parts(a), r = parts(b); return a === b ? `${p.d} ${EN_MON[p.m]} ${p.y}` : `${p.d} ${EN_MON[p.m]} – ${r.d} ${EN_MON[r.m]} ${r.y}`; },
@@ -280,6 +283,7 @@ const lt: Texts = {
   day: (iso) => { const p = parts(iso); return `${LT_WD[p.wd]}, ${LT_MON_GEN[p.m]} ${p.d} d.`; },                  // Pn, spalio 30 d.
   dayShort: (iso) => { const p = parts(iso); return `${LT_WD[p.wd]} ${p.d}${p.d === 1 ? ' ' + LT_MON_GEN[p.m].slice(0, 3) + '.' : ''}`; },
   dayLong: (iso) => { const p = parts(iso); return `${LT_WD_LONG[p.wd]}, ${LT_MON_GEN[p.m]} ${p.d} d.`; },
+  dayWhen: (iso) => { const p = parts(iso); return `${LT_WD_WHEN[p.wd]}, ${LT_MON_GEN[p.m]} ${p.d} d.`; },        // (dirbti) penktadienį, spalio 30 d.
   dateOnly: (iso) => { const p = parts(iso); return `${LT_MON_GEN[p.m]} ${p.d} d.`; },
   dateYear: (iso) => { const p = parts(iso); return `${p.y} m. ${LT_MON_GEN[p.m]} ${p.d} d.`; },                   // 2026 m. spalio 30 d.
   range: (a, b) => { const p = parts(a), r = parts(b); return a === b ? `${p.y} m. ${LT_MON_GEN[p.m]} ${p.d} d.` : `${p.y} m. ${LT_MON_GEN[p.m]} ${p.d} d. – ${LT_MON_GEN[r.m]} ${r.d} d.`; },

@@ -147,13 +147,13 @@ export default async function MyWeek({ searchParams }: { searchParams: Promise<{
             <div className="text-xs font-semibold text-[#0B6B5E]">{t.offerHead(replyBy(o.expires_at))}</div>
             {o.takeover_of ? (
               <>
-                <div className="mt-0.5 text-lg font-bold leading-snug">{t.canYouDo(t.dayLong(o.day), offerSpan(o), station(o), elsewhere(o))}</div>
+                <div className="mt-0.5 text-lg font-bold leading-snug">{t.canYouDo(t.dayWhen(o.day), offerSpan(o), station(o), elsewhere(o))}</div>
                 <div className="text-sm">{t.hours((minutes(o.end_time) - minutes(o.start_time)) / 60)}. {Number(o.rate) >= 2 ? t.takeoverDouble : t.takeoverNormal}</div>
                 <p className="mt-1 text-xs text-[#4B5A53]">{t.takeOverFrom(o.takeover_of)}{elsewhere(o) ? ` ${t.otherRestaurant(elsewhere(o)!)}` : ''}</p>
               </>
             ) : (
               <>
-                <div className="mt-0.5 text-lg font-bold leading-snug">{t.canYouWork(t.dayLong(o.day), offerSpan(o), station(o), elsewhere(o))}</div>
+                <div className="mt-0.5 text-lg font-bold leading-snug">{t.canYouWork(t.dayWhen(o.day), offerSpan(o), station(o), elsewhere(o))}</div>
                 <div className="text-sm">{t.dayOffSo} <b>{t.pay(Number(o.rate))}</b>.{elsewhere(o) ? ` ${t.otherRestaurant(elsewhere(o)!)}` : ''}</div>
                 <p className="mt-2 text-xs text-[#4B5A53]">{t.consent}</p>
               </>
