@@ -7,7 +7,9 @@ import { texts } from '@/lib/worker-texts';
 // of their people (or only its date). A plain form posts here (a photo is too big for the usual button channel).
 // The database checks again who may add what (add_worker_file).
 export async function POST(req: Request) {
-  const home = (path: string) => Response.redirect(new URL(path, req.url), 303);
+  // back to a page of this site by a relative address: the browser stays on the address it used (under `next start`
+  // req.url always says localhost, so a phone that opened a local installation by its network address was sent away)
+  const home = (path: string) => new Response(null, { status: 303, headers: { Location: path } });
   const s = await getSession();
   if (!s || s.mustChange) return home('/login');
   // only forms of this site: a page on another address cannot make the browser send a file here

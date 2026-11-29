@@ -16,7 +16,7 @@ const { publishWeek } = await import('./publish');
 const { escalateIfReal } = await import('./ticker');
 const { archiveWorker, unarchiveWorker, workersForWeek } = await import('./archive');
 const { BUSY_REMINDER_TITLE, busyDays, lastBusyDay, mondayReminder, need, removeBusyDays, saveBusyDays } = await import('./busy');
-const { addDays, dayLabel } = await import('./dates');
+const { HOLIDAYS, addDays, dayLabel, isoDow } = await import('./dates');
 const { LEAVE_COLUMNS, addMakeup, approveLeave, refuseLeave, uncovered, waitingCards } = await import('./leave');
 const { loadMonth } = await import('./month');
 const { actStatus, loadActs } = await import('./acts');
@@ -62,7 +62,7 @@ describe('Jonas → Eglė (branch B, grill, Thu 29 Oct)', () => {
       const [cover] = await q('select id from covers where open_shift_id = $1', [open]);
       expect(await inbox(q)).toContain('Sick: Jonas P. (B-001) · Thu 29 Oct');
       const [deadline] = await q("select due from deadlines where kind = 'NP-SD2'");
-      expect(deadline.due).toBe('2026-11-05');                                // 5 working days after Thu 29
+      expect(deadline.due).toBe('2026-11-06');                                // 5 working days after Thu 29 (Mon 2 Nov is a public holiday)
       const ranked = await rankCandidates(q, cover.id);
       expect(ranked.slice(0, 2).map((c) => [c.code, c.tier])).toEqual([['B-002', 1], ['B-006', 2]]);   // Eglė, then Lukas
       // After the own restaurant: the grill cooks of the other restaurants. Their order follows the hours planned there,
@@ -209,7 +209,7 @@ describe('Month end: October closes (branch B)', () => {
       expect(rowOf('B-001').slice(0, 12)).toEqual(['B-001', 'Jonas P.', 'Grill', 10, 0, 0, 0, '', 1, 0, 0, 10]);
       expect(rowOf('B-002').slice(0, 12)).toEqual(['B-002', 'Eglė S.', 'Grill', 40, 10, 0, 0, '', 0, 0, 0, 50]);
       expect(rowOf('B-004').slice(0, 12)).toEqual(['B-004', 'Paulius D.', 'Potato fryer', 40, 0, 0, 10, 'C', 0, 0, 0, 50]);
-      expect(wb.getWorksheet('NP-SD2')!.getRow(2).getCell(5).value).toBe('2026-11-05');
+      expect(wb.getWorksheet('NP-SD2')!.getRow(2).getCell(5).value).toBe('2026-11-06');
 
       // a change after closing is a logged correction; the stored documents stay as they were
       await q("update shifts set rate = 2 where day = '2026-10-30' and worker_id = (select id from v_workers where code = 'B-006')");
@@ -682,6 +682,22 @@ describe('the replacement panel sees a question to another restaurant’s worker
       await approveOffer(q, (await q("select id from offers where status = 'awaiting_approval'"))[0].id, true, { userId: roberta, role: 'manager' });
       await q("select set_config('app.user_id', $1, true)", [povilas]);
       expect((await coverOffers(q, cover.id)).map((o) => [o.full_name, o.status])).toEqual([['Paulius D.', 'pending']]);
+    });
+  });
+});
+
+// Found by the evaluation (29 Nov 2026): the Sodra deadlines counted every Monday to Friday as a working day, so a sick day
+// on Thu 29 Oct 2026 gave NP-SD2 on Thu 5 Nov although Mon 2 Nov is a public holiday. The rule check of R12 already
+// left the holidays out; now the database does too, with the same list of holidays as src/lib/dates.ts.
+describe('Sodra deadlines in working days', () => {
+  it('leave out weekends and every public holiday, the same days as the rules engine', async () => {
+    await asUser(null, async (q) => {
+      const add = async (day: string, n: number) => (await q('select add_working_days($1::date, $2)::text as d', [day, n]))[0].d;
+      expect(await add('2026-10-29', 5)).toBe('2026-11-06');   // Fri 30, (Mon 2 Nov All Souls’ Day), Tue 3, Wed 4, Thu 5, Fri 6
+      expect(await add('2026-10-28', 1)).toBe('2026-10-29');   // an ordinary next working day
+      expect(await add('2026-12-23', 1)).toBe('2026-12-28');   // Christmas Eve, Christmas Day and the second day are not working days
+      // every holiday that falls on a weekday is skipped, so the database and src/lib/dates.ts know the same holidays
+      for (const h of [...HOLIDAYS].filter((d) => isoDow(d) <= 5)) expect(await add(addDays(h, -1), 1), h).not.toBe(h);
     });
   });
 });
