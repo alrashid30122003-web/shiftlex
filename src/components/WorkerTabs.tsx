@@ -1,6 +1,7 @@
 // The worker's four sections, as a tab bar at the bottom of the phone screen: My week · Requests · Documents · Inbox.
 // It stays at the bottom of the screen while the page scrolls (sticky), and at the very end of the page it rests
-// above the footer, so it never covers anything. Inbox shows how many messages are new.
+// above the footer, so it never covers anything. Inbox shows how many messages are new. Online, Netlify's badge gets
+// room under the tabs (globals.css), so it never covers a tab either.
 import Link from 'next/link';
 import { asUser } from '@/lib/db';
 import type { Session } from '@/lib/session';
@@ -19,7 +20,7 @@ export async function WorkerTabs({ session, current }: { session: Session; curre
     { key: 'inbox', href: '/inbox', label: t.navInbox },
   ];
   return (
-    <nav aria-label={t.navLabel} className="sticky bottom-0 z-20 mt-4 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label={t.navLabel} className="worker-tabs sticky bottom-0 z-20 mt-4 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)]">
       <ul className="mx-auto grid max-w-[480px] grid-cols-4 gap-1 px-2 py-1.5">
         {tabs.map((tab) => {
           const on = tab.key === current;
