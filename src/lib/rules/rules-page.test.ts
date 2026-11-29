@@ -10,7 +10,10 @@ const sh = (day: string, start = '10:00', end = '22:00', rate = 1, kind = 'plann
 describe('the Rules page', () => {
   it('says the rules as asked', () => {
     expect(textOf('R4').law).toMatch(/^Over the accounting period \(here: one month\)/);
-    expect(textOf('R8').law).toBe('A worker cannot be on two shifts at the same time.');
+    // R8 as Art. 115(4) says it: no two shifts in a row (29 Nov 2026; until then "at the same time")
+    expect(textOf('R8').law).toMatch(/^A worker may not be put on two shifts in a row/);
+    expect(textOf('R8', 'lt').law).toMatch(/^Draudžiama skirti darbuotoją dirbti dvi pamainas iš eilės/);
+    expect(RULES.R8.title).toBe('No two shifts in a row');
     expect(textOf('R9').law).toBe('Overtime: at most 8 hours in any 7 days, 12 with the worker’s written agreement, and 180 hours a year.');
     expect(RULES.R9.article).toBe('Art. 119');
     expect(textOf('R10').law).toBe('Work on a public holiday, or a shift added on a day off after the schedule was sent, is paid at least double. The worker must agree to it.');

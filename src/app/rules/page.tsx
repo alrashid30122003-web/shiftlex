@@ -11,9 +11,9 @@ import { textOf } from '@/lib/rules/messages';
 // login). The texts come from src/lib/rules/messages.ts and the ids and articles from the rules engine itself
 // (src/lib/rules/rules.ts), so this page cannot drift from the code. A rule the engine does not check yet is greyed out.
 const LIMITS: Record<'en' | 'lt', Record<RuleId, string>> = {
-  en: { R1: '≤ 12 h', R2: '≤ 52 h', R3: '≤ 60 h', R4: '≤ 48 h avg.', R5: '≤ 6 days', R6: '≥ 11 h', R7: '≥ 35 h', R8: 'no overlap',
+  en: { R1: '≤ 12 h', R2: '≤ 52 h', R3: '≤ 60 h', R4: '≤ 48 h avg.', R5: '≤ 6 days', R6: '≥ 11 h', R7: '≥ 35 h', R8: 'not in a row',
     R9: '≤ 8 h / 7 days', R10: 'double pay', R11: '1.5× pay', R12: '7 days ahead' },
-  lt: { R1: '≤ 12 val.', R2: '≤ 52 val.', R3: '≤ 60 val.', R4: '≤ 48 val. vid.', R5: '≤ 6 d.', R6: '≥ 11 val.', R7: '≥ 35 val.', R8: 'nepersidengia',
+  lt: { R1: '≤ 12 val.', R2: '≤ 52 val.', R3: '≤ 60 val.', R4: '≤ 48 val. vid.', R5: '≤ 6 d.', R6: '≥ 11 val.', R7: '≥ 35 val.', R8: 'ne iš eilės',
     R9: '≤ 8 val. / 7 d.', R10: 'dvigubai', R11: '1,5×', R12: 'prieš 7 d.' },
 };
 const MONTHS = {

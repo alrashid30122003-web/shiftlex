@@ -64,7 +64,7 @@ export const RULE_TEXT: Record<TextKey, RuleText> = {
   R8: {
     title: 'Two shifts at the same time',
     chip: 'Two shifts at once',
-    law: 'A worker cannot be on two shifts at the same time.',
+    law: 'A worker may not be put on two shifts in a row, let alone two at the same time. Shifts back to back without 11 hours of rest break the rest rule.',
     action: 'Give one of the two shifts to someone else.',
   },
   R9: {
@@ -214,7 +214,7 @@ export const RULE_TEXT_LT: Record<Exclude<RuleId, 'R12'>, RuleText> = {
   R5: { title: 'Per 7 dienas nėra poilsio dienos', chip: 'Nėra poilsio dienos', law: 'Darbuotojas gali dirbti ne daugiau kaip 6 dienas per bet kurias 7 dienas iš eilės. Kiekvienam reikia poilsio dienos.', action: 'Atlaisvinkite vieną raudonų dienų: spustelėkite pamainą ir perduokite ją kitam.' },
   R6: { title: 'Per trumpas poilsis tarp pamainų', chip: 'Per trumpas poilsis', law: 'Tarp vienos pamainos pabaigos ir kitos pradžios darbuotojas turi ilsėtis ne mažiau kaip 11 valandų.', action: 'Antrą pamainą pradėkite vėliau, pirmą baikite anksčiau arba vieną jų perduokite kitam.' },
   R7: { title: 'Per 7 dienas nėra ilgo poilsio', chip: 'Nėra ilgo poilsio', law: 'Per bet kurias 7 dienas darbuotojas turi turėti vieną nepertraukiamą ne trumpesnį kaip 35 valandų poilsį – maždaug pusantros laisvos dienos.', action: 'Atlaisvinkite dvi gretimas dienas arba vieną laisvą dieną ir vėlesnę pradžią po jos.' },
-  R8: { title: 'Dvi pamainos tuo pačiu metu', chip: 'Dvi pamainos kartu', law: 'Darbuotojas negali dirbti dviejų pamainų tuo pačiu metu.', action: 'Vieną iš dviejų pamainų perduokite kitam.' },
+  R8: { title: 'Dvi pamainos tuo pačiu metu', chip: 'Dvi pamainos kartu', law: 'Draudžiama skirti darbuotoją dirbti dvi pamainas iš eilės, juo labiau – dvi pamainas tuo pačiu metu. Pamainos viena po kitos be 11 valandų poilsio pažeidžia poilsio tarp pamainų taisyklę.', action: 'Vieną iš dviejų pamainų perduokite kitam.' },
   R9: { title: 'Per daug viršvalandžių', chip: 'Viršvalandžiai', law: 'Viršvalandžiai: ne daugiau kaip 8 valandos per bet kurias 7 dienas, 12 – su rašytiniu darbuotojo sutikimu, ir 180 valandų per metus.', action: 'Dar netikrinama: ShiftLex viršvalandžių neskaičiuoja. Kol kas skaičiuokite patys.' },
   R10: { title: 'Ši pamaina turi būti apmokama dvigubai', chip: 'Turi būti 2×', law: 'Darbas švenčių dieną arba pamaina, pridėta poilsio dieną jau išsiuntus grafiką, apmokama ne mažiau kaip dvigubai. Darbuotojas turi sutikti.', action: 'Nieko – svetainė pati pažymi dvigubą apmokėjimą, o darbuotojo „Sutinku“ išsaugomas kaip jo sutikimas.',
     fix: 'Ši pamaina nepažymėta dvigubu atlygiu. Pašalinkite ją ir pridėkite iš naujo – svetainė pati pažymės 2×.' },

@@ -24,8 +24,9 @@ export const RULES: Record<RuleId, { title: string; article: string; limit?: num
   R5: { title: 'Max working days in any 7 days', article: 'Art. 114(4)', limit: 6 },
   R6: { title: 'Daily rest between shifts', article: 'Art. 122(2)', limit: 11 },
   R7: { title: 'Uninterrupted weekly rest in any 7 days', article: 'Art. 122(2)', limit: 35 },
-  // VERIFY: the article for "no two shifts at the same time" (it was "no two shifts in a row", Art. 115(4), until 25 Nov 2026)
-  R8: { title: 'No two shifts at the same time', article: 'Art. 115(4)' },
+  // Art. 115(4): "Draudžiama skirti darbuotoją dirbti dvi pamainas iš eilės" (two shifts IN A ROW), read again 29 Nov 2026.
+  // The engine meets it in two places: two shifts that overlap are R8, two shifts back to back fail the 11 h rest of R6.
+  R8: { title: 'No two shifts in a row', article: 'Art. 115(4)' },
   // VERIFY: 8 h in any 7 days, 12 h with the worker's written agreement, 180 h a year (Art. 119). Not checked by the engine:
   // overtime only shows against the working-time norm of the whole accounting period.
   R9: { title: 'Overtime: ≤ 8 h in 7 days (12 h with written agreement), ≤ 180 h a year', article: 'Art. 119', checked: false },
