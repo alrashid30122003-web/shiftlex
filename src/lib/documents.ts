@@ -129,7 +129,7 @@ export function npSd2Pdf(m: DocMeta, sick: SickLine[]) {
   return pdf({
     title: 'NP-SD2 PRANEŠIMŲ SĄRAŠAS',
     subtitle: head(m),
-    intro: ['Nedarbingumo dienos per mėnesį ir terminas pranešimui „Sodrai“ pateikti (5 darbo dienos).',
+    intro: ['Nedarbingumo dienos per mėnesį ir terminas pranešimui „Sodrai“ pateikti: pasibaigus nedarbingumui, iki mėnesio 15 arba paskutinės dienos (jei tai ne darbo diena – kitą darbo dieną).',
       'Pirmas 2 nedarbingumo dienas, sutampančias su darbo grafiku, apmoka darbdavys, nuo 3 dienos – „Sodra“.'],
     table: {
       head: ['Kodas', 'Darbuotojas', 'Nedarbingumo diena', 'Apmoka', 'Pateikti iki'], widths: [55, 170, 110, 90, 90],

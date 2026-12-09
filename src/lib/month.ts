@@ -26,9 +26,10 @@ export async function loadMonth(q: Query, letter: string, month: string) {
                                   where branch_id = $1 and status = 'approved' and day between $2 and $3`, [branch.id, from, to]);
   const rows = timesheet(workers, shifts, month, letter, leaves);
 
-  // sick days with the Sodra deadline (same rule as the deadline created by the sick report: 5 working days)
+  // sick days with the Sodra deadline (same rule as the deadline created by the sick report: np_sd2_due, the 15th or
+  // the last day of the month after the sick day, moved to the next working day)
   const sickOnly = sickDays(workers, shifts, month);
-  const due = await q<{ day: string; due: string }>('select d::text as day, add_working_days(d, 5)::text as due from unnest($1::date[]) d', [sickOnly.map((d) => d.day)]);
+  const due = await q<{ day: string; due: string }>('select d::text as day, np_sd2_due(d)::text as due from unnest($1::date[]) d', [sickOnly.map((d) => d.day)]);
   const sick: SickLine[] = sickOnly.map((d) => ({ ...d, due: due.find((x) => x.day === d.day)?.due ?? '' }));
 
   // lent out = our people in another branch; lent in = another branch's people here

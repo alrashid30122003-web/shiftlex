@@ -16,7 +16,7 @@ export const HELP = {
   },
   deadlines: {
     title: 'Deadlines',
-    text: 'When someone is sick, a notice must go to Sodra within 5 working days. This list shows who was sick and the last day for each notice. Send the notices before the date shown.',
+    text: 'When someone is sick, a notice must go to Sodra after the sick days end: by the 15th or the last day of the month (the next working day if that day is a weekend or a holiday). This list shows who was sick and the last day for each notice. Send the notices before the date shown.',
   },
   attention: {
     title: 'Needs attention',

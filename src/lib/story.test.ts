@@ -62,7 +62,7 @@ describe('Jonas → Eglė (branch B, grill, Thu 29 Oct)', () => {
       const [cover] = await q('select id from covers where open_shift_id = $1', [open]);
       expect(await inbox(q)).toContain('Sick: Jonas P. (B-001) · Thu 29 Oct');
       const [deadline] = await q("select due from deadlines where kind = 'NP-SD2'");
-      expect(deadline.due).toBe('2026-11-06');                                // 5 working days after Thu 29 (Mon 2 Nov is a public holiday)
+      expect(deadline.due).toBe('2026-11-03');                                // end of October is Sat 31; Sun 1 and Mon 2 Nov are holidays
       const ranked = await rankCandidates(q, cover.id);
       expect(ranked.slice(0, 2).map((c) => [c.code, c.tier])).toEqual([['B-002', 1], ['B-006', 2]]);   // Eglė, then Lukas
       // After the own restaurant: the grill cooks of the other restaurants. Their order follows the hours planned there,
@@ -209,7 +209,7 @@ describe('Month end: October closes (branch B)', () => {
       expect(rowOf('B-001').slice(0, 12)).toEqual(['B-001', 'Jonas P.', 'Grill', 10, 0, 0, 0, '', 1, 0, 0, 10]);
       expect(rowOf('B-002').slice(0, 12)).toEqual(['B-002', 'Eglė S.', 'Grill', 40, 10, 0, 0, '', 0, 0, 0, 50]);
       expect(rowOf('B-004').slice(0, 12)).toEqual(['B-004', 'Paulius D.', 'Potato fryer', 40, 0, 0, 10, 'C', 0, 0, 0, 50]);
-      expect(wb.getWorksheet('NP-SD2')!.getRow(2).getCell(5).value).toBe('2026-11-06');
+      expect(wb.getWorksheet('NP-SD2')!.getRow(2).getCell(5).value).toBe('2026-11-03');
 
       // a change after closing is a logged correction; the stored documents stay as they were
       await q("update shifts set rate = 2 where day = '2026-10-30' and worker_id = (select id from v_workers where code = 'B-006')");
@@ -698,6 +698,34 @@ describe('Sodra deadlines in working days', () => {
       expect(await add('2026-12-23', 1)).toBe('2026-12-28');   // Christmas Eve, Christmas Day and the second day are not working days
       // every holiday that falls on a weekday is skipped, so the database and src/lib/dates.ts know the same holidays
       for (const h of [...HOLIDAYS].filter((d) => isoDow(d) <= 5)) expect(await add(addDays(h, -1), 1), h).not.toBe(h);
+    });
+  });
+});
+
+// Found while the thesis was checked (9 Dec 2026): Sodra's instruction for the NP-SD2 notice (point 57) does not count
+// five working days. The notice goes in after the sick leave ends, no later than the 15th or the last day of the month;
+// a deadline on a weekend or a public holiday moves to the next working day.
+describe('NP-SD2 deadline as Sodra sets it', () => {
+  it('is the first 15th or last day of a month after the sick day, moved to a working day', async () => {
+    await asUser(null, async (q) => {
+      const due = async (day: string) => (await q('select np_sd2_due($1::date)::text as d', [day]))[0].d;
+      expect(await due('2026-10-29')).toBe('2026-11-03');   // Sat 31 Oct; Sun 1 Nov and Mon 2 Nov are holidays
+      expect(await due('2026-10-31')).toBe('2026-11-16');   // the notice goes in after the sick day: 15 Nov is a Sunday
+      expect(await due('2026-11-14')).toBe('2026-11-16');
+      expect(await due('2026-11-15')).toBe('2026-11-30');   // sick on the 15th itself: the last day of the month
+      expect(await due('2026-12-14')).toBe('2026-12-15');
+      expect(await due('2026-12-20')).toBe('2026-12-31');
+      expect(await due('2026-12-31')).toBe('2027-01-15');
+      expect(await due('2027-02-16')).toBe('2027-03-01');   // 28 Feb 2027 is a Sunday
+      // for every day of 2026 and 2027: after the sick day, never on a weekend or a holiday, and at most 20 days later
+      // (sick on the 15th: the month end, 15 or 16 days on, plus a weekend and the holidays right after it)
+      const all = await q("select d::date::text as day, np_sd2_due(d::date)::text as due from generate_series('2026-01-01'::date, '2027-12-15'::date, '1 day') d");
+      expect(all.length).toBe(714);
+      for (const { day, due: d } of all) {
+        expect(d > day, day).toBe(true);
+        expect(isoDow(d) <= 5 && !HOLIDAYS.has(d), day).toBe(true);
+        expect(d <= addDays(day, 20), day).toBe(true);
+      }
     });
   });
 });
