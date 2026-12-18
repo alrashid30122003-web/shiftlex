@@ -20,7 +20,16 @@ describe('LT / EN', () => {
   it('the home page is Lithuanian unless English is asked for', () => {
     expect(homeTexts(undefined).tryDemo).toBe('Išbandyti demonstraciją');
     expect(homeTexts('en').tryDemo).toBe('Try the demo');
-    expect(homeTexts('en').tagline).toBe('No fines for illegal schedules. No phone calls when someone is sick. No paper at month end.');
+    expect(homeTexts('en').tagline).toBe('Broken rules shown before the week is sent. No phone calls when someone is sick. No paper at month end.');
+    // 1.0.1: no promise of a lawful schedule — the rules are checked, and that is not legal advice
+    for (const lang of ['en', 'lt'] as const) {
+      const all = JSON.stringify({ ...HOME_TEXTS[lang], facts: HOME_TEXTS[lang].facts(11) });
+      expect(all).not.toMatch(/No fines|follow the Labour Code|legally|baudų|atitinkantys|pagal įstatymą/);
+    }
+    expect(HOME_TEXTS.en.title).toBe('Restaurant schedules checked against the Labour Code.');
+    expect(HOME_TEXTS.lt.title).toBe('Restoranų darbo grafikai, tikrinami pagal Darbo kodeksą.');
+    expect(HOME_TEXTS.en.footerThesis).toContain('not legal advice');
+    expect(HOME_TEXTS.lt.footerThesis).toContain('tai nėra teisinė konsultacija');
   });
 
   it('a warning card reads in Lithuanian, numbers and days included', () => {
